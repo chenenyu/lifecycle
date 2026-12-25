@@ -11,17 +11,35 @@
 ☃️　🎁　⭐　🎁　🧦
 ❄️❄️❄️❄️❄️❄️❄️❄️❄️
 
-* Breaking change: Raise the minimum SDK versions to Flutter 3.44 and Dart 3.12.
-  The library and example now use `material_ui` and `cupertino_ui`.
+### Breaking changes
 
-* Breaking change: Rename `LifecycleCause.pageSelection` to `LifecycleCause.page`
+* Raise the minimum SDK versions to Flutter 3.44 and Dart 3.12.
+  The library and example now use `material_ui` and `cupertino_ui`.
+* Rename `LifecycleCause.pageSelection` to `LifecycleCause.page`
   for page, tab, and indexed selection changes. The logged cause is now `page`.
 
-* Report `widgetTree` on initial widget attachment, including pages, tabs
-  and viewport items. Selection and measurement retain their specific causes.
+### Added and changed
 
 * Add `LifecycleIndexedStack` and `LifecycleCupertinoTabScaffold` to track
   selection without disposing inactive pages.
+* Report `widgetTree` on initial widget attachment, including pages, tabs
+  and viewport items. Selection and measurement retain their specific causes.
+
+### Fixes
+
+* Keep page activation and visibility accurate after `PageStorage` restoration
+  and while a `PageController` is temporarily attached to multiple views.
+* Update viewport visibility when headers resize, slivers shift, or Flutter
+  reuses a `RepaintBoundary`, even when the user hasn't scrolled.
+* Avoid build-time errors when `LifecycleBuilder` receives updates during
+  teardown or a Cupertino tab controller needs its index corrected.
+* Unregister app observers on `disposeWithCause`. Ignore late Navigator
+  callbacks and prevent disposed controllers from removing routes.
+
+### Performance
+
+* Reduce unnecessary widget rebuilds, duplicate page and tab updates, and
+  viewport measurements when only one item's content repaints.
 
 ## [1.0.0] - 2026/09/02
 

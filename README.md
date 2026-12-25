@@ -57,7 +57,7 @@ Requires Flutter 3.44 and Dart 3.12 or newer. For `LifecycleTabBarView`, add
 
 ```yaml
 dependencies:
-  lifecycle: ^1.0.0
+  lifecycle: ^1.1.0
 ```
 
 ```dart
