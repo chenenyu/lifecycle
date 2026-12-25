@@ -293,7 +293,7 @@ Scope 规则完成 teardown。
 销毁后到达的 Observer 通知会被忽略。主动调用 `removeRoute` 则在接触真实路由栈之前
 抛出 StateError，以免调用失败时路由已经被删除。
 
-## 9. PageView 与 TabBarView
+## 9. 连续分页与离散选择
 
 ### 9.1 PageView 可见比例
 
@@ -352,6 +352,28 @@ TabBarView 使用 `TabController.animation.value` 计算同样的线性比例。
 - 当前 index 等于 `controller.index`
 
 这同时覆盖点击切换动画和手势拖动。
+
+### 9.3 IndexedStack 与 CupertinoTabScaffold
+
+这两个容器没有连续的分页进度，因此都通过 `LifecycleBoundary` 表达选中或隐藏。
+区别在于 Stack 同时挂载所有子页，Cupertino 首次访问时才创建页面，切走后保留。
+
+```mermaid
+flowchart TD
+  A["LifecycleCupertinoTabScaffold"] --> S["已访问的 Stack Tab"]
+  A --> P["已访问的 Profile Tab"]
+  S --> I["LifecycleIndexedStack"]
+  I --> B["Page B：选中"]
+  I --> C["Page A：未选中"]
+  B --> M["与 Stack Tab 和路由的快照合成"]
+  M --> H["切到 Profile 后 Page B 隐藏"]
+  H --> R["切回 Stack 后仍选中 Page B"]
+```
+
+首次挂载或重新指定父节点用 `widgetTree`，已挂载节点的选择变化用 `page`，父级限制
+变化保留原始原因。跨节点事件没有统一的先后顺序。Stack 的 `index: null` 会隐藏全部；
+Cupertino 移除末尾 Tab 时会校正控制器索引。外部控制器延迟到帧末再检查并写回，
+避免构建期间触发祖先监听器；只有内部控制器由组件负责恢复和释放。
 
 ## 10. Viewport 二维可见性
 

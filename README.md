@@ -224,6 +224,7 @@ order is guaranteed within each node only: the new page may activate before the
 previous page deactivates.
 
 Stack keeps all children mounted. Use `index: null` to hide them all. Cupertino builds tabs lazily and keeps visited tabs mounted.
+On mount or update, an out-of-range index displays the last tab immediately. An external controller is corrected after the frame only if its index is still out of range.
 For Cupertino, add `cupertino_ui: ^1.0.0` and import `package:cupertino_ui/cupertino_ui.dart`. `controller` is optional: when omitted, an internal restorable controller is managed automatically (supporting `restorationId` and `tabBar.currentIndex`); when supplied, dispose it in its owner.
 
 ```dart

@@ -28,6 +28,66 @@ class _StatefulProbeState extends State<_StatefulProbe> {
 }
 
 void main() {
+  // 帧末校正不能覆盖业务方先写入的合法选择；校正前也不应出现空白页。
+  testWidgets('preserves a newer valid external selection', (tester) async {
+    final controller = CupertinoTabController(initialIndex: 2);
+    addTearDown(controller.dispose);
+    tester.binding.addPostFrameCallback((_) => controller.index = 0);
+    await tester.pumpWidget(
+      CupertinoApp(
+        home: LifecycleCupertinoTabScaffold(
+          controller: controller,
+          tabBar: CupertinoTabBar(
+            items: const [
+              BottomNavigationBarItem(icon: Text('A')),
+              BottomNavigationBarItem(icon: Text('B')),
+            ],
+          ),
+          tabBuilder: (_, i) => Text('body $i'),
+        ),
+      ),
+    );
+    expect(find.text('body 1'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(controller.index, 0);
+    expect(find.text('body 0'), findsOneWidget);
+  });
+
+  // 外部控制器被祖先监听时，初始越界和缩容都不能在构建中同步通知祖先。
+  testWidgets('clamps external tabs outside ancestor build', (tester) async {
+    final controller = CupertinoTabController(initialIndex: 2);
+    addTearDown(controller.dispose);
+    Widget view(int count) => CupertinoApp(
+      home: ListenableBuilder(
+        listenable: controller,
+        builder: (_, _) => LifecycleCupertinoTabScaffold(
+          controller: controller,
+          tabBar: CupertinoTabBar(
+            items: [
+              for (var i = 0; i < count; i++)
+                BottomNavigationBarItem(icon: Text('T$i')),
+            ],
+          ),
+          tabBuilder: (_, i) => Text('body $i'),
+        ),
+      ),
+    );
+    await tester.pumpWidget(view(2));
+    await tester.pumpAndSettle();
+    expect(controller.index, 1);
+    expect(find.text('body 1'), findsOneWidget);
+    await tester.pumpWidget(view(3));
+    controller.index = 2;
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(view(2));
+    await tester.pumpAndSettle();
+    expect(controller.index, 1);
+    await tester.tap(find.text('T0'));
+    await tester.pumpAndSettle();
+    expect(controller.index, 0);
+    expect(find.text('body 0'), findsOneWidget);
+  });
+
   // 自定义原因仅用于本地约束变化，换父、销毁和继承变化各自保留来源。
   testWidgets('boundary separates attachment, local and inherited causes', (
     tester,
@@ -363,6 +423,9 @@ void main() {
 
     await show(null, 2, 1);
     await show(external, 3, 2);
+    // 同一外部控制器缩容时应回退到最后一个可用 Tab。
+    await show(external, 2, 1);
+    expect(external.index, 1);
     await show(null, 2, 1);
     external.index = 0;
     await tester.pumpAndSettle();

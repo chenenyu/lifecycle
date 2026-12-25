@@ -10,7 +10,7 @@ import 'indexed_lifecycle_scope.dart';
 /// A Cupertino tab scaffold with a lifecycle boundary per visited tab.
 class LifecycleCupertinoTabScaffold extends StatefulWidget {
   /// Creates a lifecycle-aware [CupertinoTabScaffold].
-  LifecycleCupertinoTabScaffold({
+  const LifecycleCupertinoTabScaffold({
     super.key,
     required this.tabBar,
     required this.tabBuilder,
@@ -19,14 +19,12 @@ class LifecycleCupertinoTabScaffold extends StatefulWidget {
     this.backgroundColor,
     this.resizeToAvoidBottomInset = true,
     this.restorationId,
-  }) : assert(
-         controller == null || controller.index < tabBar.items.length,
-         "The CupertinoTabController's current index ${controller.index} is "
-         'out of bounds for the tab bar with ${tabBar.items.length} tabs',
-       );
+  });
 
   /// Optional tab controller; when null, an internal restorable controller is
   /// managed automatically. When supplied, the caller owns and disposes it.
+  /// An out-of-range index displays the last tab immediately and is written
+  /// back to the external controller after the frame.
   final CupertinoTabController? controller;
 
   /// Bottom navigation bar rendered by the underlying [CupertinoTabScaffold].
@@ -85,7 +83,7 @@ class _LifecycleCupertinoTabScaffoldState
       _syncController();
     }
     // 在内部 Scaffold 校验 controller 之前处理列表缩减。
-    _clampControllerIndex();
+    if (_internalController != null) _clampControllerIndex();
   }
 
   void _clampControllerIndex() {
@@ -112,18 +110,34 @@ class _LifecycleCupertinoTabScaffoldState
   }
 
   @override
-  Widget build(BuildContext context) => CupertinoTabScaffold(
-    controller: _effectiveController,
-    tabBar: widget.tabBar,
-    backgroundColor: widget.backgroundColor,
-    resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
-    tabBuilder: (context, index) => buildIndexedBoundary(
-      index: index,
-      selectedIndex: _effectiveController.index,
-      onTransition: widget.onTabTransition,
-      child: Builder(builder: (inner) => widget.tabBuilder(inner, index)),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final controller = _effectiveController;
+    final lastIndex = widget.tabBar.items.length - 1;
+    final correcting = controller.index > lastIndex;
+    if (correcting) {
+      // 外部控制器可能由祖先 ListenableBuilder 监听。此帧让原生 Scaffold
+      // 临时托管有效索引，构建结束后再写回，不能覆盖期间发生的有效选择。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !identical(widget.controller, controller)) return;
+        _clampControllerIndex();
+        if (mounted) setState(() {});
+      });
+    }
+    return CupertinoTabScaffold(
+      controller: correcting ? null : controller,
+      tabBar: correcting
+          ? widget.tabBar.copyWith(currentIndex: lastIndex)
+          : widget.tabBar,
+      backgroundColor: widget.backgroundColor,
+      resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
+      tabBuilder: (context, index) => buildIndexedBoundary(
+        index: index,
+        selectedIndex: correcting ? lastIndex : controller.index,
+        onTransition: widget.onTabTransition,
+        child: Builder(builder: (inner) => widget.tabBuilder(inner, index)),
+      ),
+    );
+  }
 
   @override
   void dispose() {

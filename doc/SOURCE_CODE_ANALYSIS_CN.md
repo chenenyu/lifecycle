@@ -497,7 +497,7 @@ Navigator Controller 已 dispose 时，该方法返回 `null`，避免 teardown 
 `NavigatorState.removeRoute`。随后标准 Observer 回调负责更新历史，确保只有一条状态
 变更路径。
 
-## 9. PageView 与 TabBarView 模块
+## 9. 连续分页与离散选择容器
 
 ### 9.1 共享的 IndexedLifecycleRegistry
 
@@ -593,6 +593,55 @@ context 匹配所属 ScrollPosition，读取该位置的真实 page，避免把�
 
 比例算法与 PageView 相同。settled 条件是 `!indexIsChanging && abs(offset) < 0.0001`。
 Controller 替换时，两组 listener 都成对迁移。
+
+### 9.4 LifecycleIndexedStack
+
+[LifecycleIndexedStack](../lib/src/page/lifecycle_indexed_stack.dart) 不依赖动画值。
+所有子页都挂载，`buildIndexedBoundary` 只给选中项 active 约束，其他项为 hidden。
+这只是本地上限：即使选中了某页，父路由被遮挡时它也不能激活。
+
+```mermaid
+flowchart TD
+  A["遍历 children"] --> K{"子页有业务 Key？"}
+  K -->|有| G["按 Key 复用边界 GlobalKey"]
+  K -->|无| P["按位置复用"]
+  G --> B{"index 等于选中索引？"}
+  P --> B
+  B -->|是| V["本地 active"]
+  B -->|否| H["本地 hidden"]
+  V --> C["与父快照合成"]
+  H --> C
+```
+
+原生 IndexedStack 会在每个位置插入包装层。重排时仅给业务子页设置 LocalKey 不能跨层
+搬迁边界，因此 State 为每个非空业务 Key 缓存 GlobalKey。业务 Key 必须唯一且稳定。
+移除子页时清理失效映射；没有缓存时跳过扫描。`index: null` 只隐藏全部，不会销毁节点。
+
+### 9.5 LifecycleCupertinoTabScaffold
+
+[LifecycleCupertinoTabScaffold](../lib/src/page/lifecycle_cupertino_tab_scaffold.dart)
+复用原生 Scaffold 的懒加载和已访问页保留机制。选中变化由原生组件触发 tabBuilder，
+包装层读取当前有效控制器，不另存一份选中索引。
+
+```mermaid
+flowchart TD
+  S["首次挂载或切换控制器"] --> Q{"提供外部控制器？"}
+  Q -->|是| E["注销并释放已有内部控制器，借用外部实例"]
+  Q -->|否| I["创建可恢复控制器，初值取 tabBar.currentIndex"]
+  I --> R["注册恢复属性，读取已保存索引"]
+  R --> C["检查索引上限"]
+  E --> C
+  U["Tab 数量缩减"] --> C
+  C --> T["原生 Scaffold 重建已访问页"]
+  T --> B["每页包裹 LifecycleBoundary"]
+```
+
+恢复数据可能来自更多 Tab 的旧版本。内部控制器立即校正。外部控制器越界时，原生
+Scaffold 临时托管最后一项，避免同步通知正在构建的祖先。帧末确认组件仍挂载、
+控制器未替换且索引仍越界时才写回，随后重新绑定外部实例。外部实例仍由调用方释放。
+业务 tabBuilder 在边界内通过 Builder 执行，
+因此拿到的 context 能读取该 Tab 的 Scope。首次访问是 `widgetTree`，已挂载页切换是
+`page`；不保证不同节点之间的事件先后。
 
 ## 10. Viewport 模块
 

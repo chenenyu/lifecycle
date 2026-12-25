@@ -221,6 +221,7 @@ LifecyclePageView.builder(
 不要假定旧页的 `deactivated` 一定先于新页的 `activated`。
 
 Stack 保留所有子页，`index: null` 隐藏全部。Cupertino 按需构建 Tab，切换后保留已访问页。
+挂载或更新时若选中索引超出 Tab 数量，组件立即显示最后一项。外部控制器在帧末仍越界时才会被校正，避免构建期间通知祖先。
 使用 Cupertino 时添加 `cupertino_ui: ^1.0.0` 并从 `package:cupertino_ui/cupertino_ui.dart` 导入组件。`controller` 可选：省略时内部自动托管支持 `restorationId` 与 `tabBar.currentIndex` 的控制器；外部传入时由调用方负责释放。
 
 ```dart
