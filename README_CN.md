@@ -46,7 +46,9 @@ created → appeared → activated → deactivated → disappeared → disposed
 `deactivated`，然后发送 `disappeared`。
 
 `LifecycleTransition.cause` 用于标识状态变化来自应用、路由、返回手势、页面选择、
-视口、Widget 树，还是自定义边界。
+视口、Widget 树，还是自定义边界。Widget 节点首次挂载、换父级和销毁统一使用
+`widgetTree`（包括首次访问的懒加载页面或 Tab）；已挂载节点的本地选择或测量变化使用
+对应原因（如 `page`、`viewport`）；祖先状态变化沿用祖先的原因。
 
 ## 安装
 
@@ -212,6 +214,29 @@ LifecyclePageView.builder(
 该组件不会改变 Flutter 原有的 keep-alive 策略。被释放的懒加载页面会发送
 `disposed`。如果页面 State 必须在离开屏幕后继续保留，请在页面内容中使用
 `AutomaticKeepAliveClientMixin`。
+
+## IndexedStack / CupertinoTabScaffold
+
+首次访问懒加载 Tab 属于 Widget 挂载（`widgetTree`）。事件顺序仅对单个节点保证，切换时
+不要假定旧页的 `deactivated` 一定先于新页的 `activated`。
+
+Stack 保留所有子页，`index: null` 隐藏全部。Cupertino 按需构建 Tab，切换后保留已访问页。
+使用 Cupertino 时添加 `cupertino_ui: ^1.0.0` 并从 `package:cupertino_ui/cupertino_ui.dart` 导入组件。`controller` 可选：省略时内部自动托管支持 `restorationId` 与 `tabBar.currentIndex` 的控制器；外部传入时由调用方负责释放。
+
+```dart
+LifecycleIndexedStack(
+  index: selectedIndex,
+  onIndexTransition: (i, t) => debugPrint('$i: ${t.current.phase}'),
+  children: pages,
+);
+
+LifecycleCupertinoTabScaffold(
+  controller: tabController, // CupertinoTabController
+  tabBar: CupertinoTabBar(items: items),
+  tabBuilder: (context, index) => pages[index],
+  onTabTransition: (i, t) => debugPrint('$i: ${t.current.phase}'),
+);
+```
 
 ## TabBarView
 

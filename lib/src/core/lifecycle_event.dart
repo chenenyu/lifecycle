@@ -55,8 +55,8 @@ enum LifecycleCause {
   /// An interactive Navigator gesture changed route exposure.
   routeGesture,
 
-  /// PageView or TabBarView selection changed.
-  pageSelection,
+  /// Selection or animation changed in an existing page, tab or indexed node.
+  page,
 
   /// Scrollable viewport geometry changed.
   viewport,

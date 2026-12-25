@@ -134,6 +134,16 @@ class _LifecycleHomeScreenState extends State<LifecycleHomeScreen>
               SizedBox(
                 width: 330,
                 child: DemoNavigationTile(
+                  key: const ValueKey('open-indexed-selection-demo'),
+                  title: 'Cupertino tabs & IndexedStack',
+                  subtitle: 'Switch tabs and retain the selected stack page',
+                  icon: Icons.view_agenda_outlined,
+                  onTap: () => _open(DemoRoutes.indexedSelection),
+                ),
+              ),
+              SizedBox(
+                width: 330,
+                child: DemoNavigationTile(
                   key: const ValueKey('open-viewport-demo'),
                   title: 'List/Grid viewport',
                   subtitle: 'Two-dimensional visible area and thresholds',

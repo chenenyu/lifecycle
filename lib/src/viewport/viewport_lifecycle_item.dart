@@ -92,7 +92,7 @@ class _ViewportLifecycleItemState extends State<ViewportLifecycleItem> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _node.syncParent(context, cause: LifecycleCause.viewport);
+    _node.syncParent(context);
 
     final scrollable = Scrollable.maybeOf(context);
     if (scrollable == null) {

@@ -44,7 +44,11 @@ active widget emits `deactivated` and then `disappeared`.
 
 `LifecycleTransition.cause` identifies whether the change came from the app,
 a route, a back gesture, page selection, a viewport, the widget tree, or a
-custom boundary.
+custom boundary. Widget attachment, reparenting, and disposal always use
+`widgetTree` (including the first build of a lazy page or tab); local
+selection and measurement updates on mounted nodes use their specific cause
+(such as `page` or `viewport`), and inherited changes keep the
+ancestor's cause.
 
 ## Installation
 
@@ -212,6 +216,30 @@ LifecyclePageView.builder(
 The widget deliberately does not change Flutter's keep-alive policy. A lazy
 page that is disposed emits `disposed`; wrap page content with
 `AutomaticKeepAliveClientMixin` when its State must survive off-screen.
+
+## IndexedStack / CupertinoTabScaffold
+
+The first visit to a lazy tab counts as widget attachment (`widgetTree`). Event
+order is guaranteed within each node only: the new page may activate before the
+previous page deactivates.
+
+Stack keeps all children mounted. Use `index: null` to hide them all. Cupertino builds tabs lazily and keeps visited tabs mounted.
+For Cupertino, add `cupertino_ui: ^1.0.0` and import `package:cupertino_ui/cupertino_ui.dart`. `controller` is optional: when omitted, an internal restorable controller is managed automatically (supporting `restorationId` and `tabBar.currentIndex`); when supplied, dispose it in its owner.
+
+```dart
+LifecycleIndexedStack(
+  index: selectedIndex,
+  onIndexTransition: (i, t) => debugPrint('$i: ${t.current.phase}'),
+  children: pages,
+);
+
+LifecycleCupertinoTabScaffold(
+  controller: tabController, // CupertinoTabController
+  tabBar: CupertinoTabBar(items: items),
+  tabBuilder: (context, index) => pages[index],
+  onTabTransition: (i, t) => debugPrint('$i: ${t.current.phase}'),
+);
+```
 
 ## TabBarView
 

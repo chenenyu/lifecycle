@@ -107,7 +107,7 @@ class _LifecycleTabBarViewState extends State<LifecycleTabBarView> {
             key: ValueKey(widget.children[index].key ?? index),
             index: index,
             registry: _registry,
-            cause: LifecycleCause.pageSelection,
+            cause: LifecycleCause.page,
             onTransition: widget.onTabTransition,
             child: widget.children[index],
           ),

@@ -14,6 +14,7 @@ import 'screens/controller_lab_screen.dart';
 import 'screens/declarative_navigation_screen.dart';
 import 'screens/details_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/indexed_selection_screen.dart';
 import 'screens/nested_navigator_screen.dart';
 import 'screens/page_lifecycle_screen.dart';
 import 'screens/reorderable_pages_screen.dart';
@@ -55,6 +56,8 @@ class _LifecycleExampleAppState extends State<LifecycleExampleApp> {
           DemoRoutes.pages: (_) => PageLifecycleScreen(log: _log),
           DemoRoutes.reorderablePages: (_) => ReorderablePagesScreen(log: _log),
           DemoRoutes.tabs: (_) => TabLifecycleScreen(log: _log),
+          DemoRoutes.indexedSelection: (_) =>
+              IndexedSelectionScreen(log: _log),
           DemoRoutes.viewport: (_) => ViewportLifecycleScreen(log: _log),
           DemoRoutes.nestedNavigator: (_) => NestedNavigatorScreen(log: _log),
           DemoRoutes.declarativeNavigator: (_) =>

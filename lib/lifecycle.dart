@@ -19,6 +19,8 @@ export 'src/core/lifecycle_transition.dart';
 export 'src/navigation/navigator_lifecycle_controller.dart';
 export 'src/page/indexed_lifecycle_scope.dart'
     show IndexedLifecycleTransitionCallback;
+export 'src/page/lifecycle_indexed_stack.dart';
+export 'src/page/lifecycle_cupertino_tab_scaffold.dart';
 export 'src/page/lifecycle_page_view.dart';
 export 'src/page/lifecycle_tab_bar_view.dart';
 export 'src/viewport/viewport_lifecycle_item.dart';

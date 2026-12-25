@@ -27,7 +27,9 @@ class LifecycleBoundary extends StatefulWidget {
   /// Normalized local restriction composed with the parent lifecycle.
   final LifecycleConstraint constraint;
 
-  /// Cause reported for boundary updates.
+  /// Cause for local constraint changes. Changing only the cause emits nothing.
+  /// Attachment, reparenting and disposal use [LifecycleCause.widgetTree].
+  /// Ancestor changes retain their original cause.
   final LifecycleCause cause;
 
   /// Called once for every boundary transition.

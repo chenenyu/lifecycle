@@ -35,7 +35,7 @@ void main() {
     expect(find.textContaining('· route'), findsWidgets);
   });
 
-  // 验证真实 PageView 手势最终激活目标页，并能从日志中看到 pageSelection cause。
+  // 验证真实 PageView 手势最终激活目标页，并能从日志中看到 page cause。
   testWidgets('settles a PageView gesture with lifecycle events', (
     tester,
   ) async {
@@ -58,7 +58,7 @@ void main() {
     await tester.tap(find.textContaining('page 1').first);
     await tester.pump();
     expect(find.textContaining('activated'), findsWidgets);
-    expect(find.textContaining('pageSelection'), findsWidgets);
+    expect(find.textContaining(RegExp(r'· page$')), findsWidgets);
 
     await _closeLog(tester);
     await tester.pageBack();

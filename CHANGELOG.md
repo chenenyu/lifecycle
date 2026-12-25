@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.1.0] - 2026/12/25
+
+　　　　　🌙
+　✨　　❄️　　　✨
+🦌💨🦌💨🛷🎅🎁
+　❄️　✨　❄️　　🎁
+　　　　　　　　🎁
+🏠　　🎄　　🏠
+☃️　🎁　⭐　🎁　🧦
+❄️❄️❄️❄️❄️❄️❄️❄️❄️
+
+* Breaking change: Raise the minimum SDK versions to Flutter 3.44 and Dart 3.12.
+  The library and example now use `material_ui` and `cupertino_ui`.
+
+* Breaking change: Rename `LifecycleCause.pageSelection` to `LifecycleCause.page`
+  for page, tab, and indexed selection changes. The logged cause is now `page`.
+
+* Report `widgetTree` on initial widget attachment, including pages, tabs
+  and viewport items. Selection and measurement retain their specific causes.
+
+* Add `LifecycleIndexedStack` and `LifecycleCupertinoTabScaffold` to track
+  selection without disposing inactive pages.
+
 ## [1.0.0] - 2026/09/02
 
 Complete, API-incompatible redesign of the package.
@@ -13,8 +36,7 @@ Complete, API-incompatible redesign of the package.
   through the standard `ChangeNotifier` API.
 * Defer viewport activation until scrolling settles by default; use
   `ViewportLifecycleActivationPolicy.immediate` for immediate activation.
-* Require Flutter 3.44 and Dart 3.12 or newer. `LifecycleTabBarView` now
-  accepts a `TabController` from the standalone `material_ui` package.
+* Require Flutter 3.32 or newer.
 
 ### Added
 

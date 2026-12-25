@@ -109,7 +109,7 @@ flowchart TB
 | `app` | 应用前后台状态 |
 | `route` | 路由栈或透明度 |
 | `routeGesture` | Navigator 交互式返回手势 |
-| `pageSelection` | PageView/TabBarView 选择与动画 |
+| `page` | 已挂载的 PageView、TabBarView、IndexedStack 或 CupertinoTabScaffold 子页选择与动画变化 |
 | `viewport` | 视口几何和滚动状态 |
 | `widgetTree` | Widget 挂载、换父级或销毁 |
 | `custom` | 业务自定义边界 |

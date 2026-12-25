@@ -40,17 +40,13 @@ final class LifecycleNodeBinding {
   LifecycleTransition? get lastTransition => controller.lastTransition;
 
   /// Attaches to the nearest effective parent, or reparents after dependencies
-  /// change. [cause] is used only for the node's initial attachment, matching
-  /// Flutter's widget dependency lifecycle.
-  void syncParent(
-    BuildContext context, {
-    LifecycleCause cause = LifecycleCause.widgetTree,
-  }) {
+  /// change. Widget attachment always uses [LifecycleCause.widgetTree].
+  void syncParent(BuildContext context) {
     final parent = resolveLifecycleParent(context);
     if (controller.isAttached) {
       controller.reparent(parent);
     } else {
-      controller.attach(parent: parent, cause: cause);
+      controller.attach(parent: parent);
     }
   }
 

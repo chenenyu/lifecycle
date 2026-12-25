@@ -9,6 +9,41 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  // 切换 Cupertino Tab 后，已选择的 Stack 页面及其 active 状态应保持不变。
+  testWidgets('retains the stack selection across Cupertino tabs', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    final entry = find.byKey(const ValueKey('open-indexed-selection-demo'));
+    await tester.ensureVisible(entry);
+    await tester.pumpAndSettle();
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Switch page'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('status-Profile')),
+        matching: find.text('active'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Stack'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page B'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('status-Page B')),
+        matching: find.text('active'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   // 验证首页可以进入 PageView 演示，并显示页面与视口组合后的实时状态。
   testWidgets('navigates to the page and viewport demo', (tester) async {
     await _pumpApp(tester);

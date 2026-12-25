@@ -245,7 +245,7 @@ class _LifecyclePageViewState extends State<LifecyclePageView> {
             key: _LifecyclePageKey(id),
             index: index,
             registry: _registry,
-            cause: LifecycleCause.pageSelection,
+            cause: LifecycleCause.page,
             onTransition: widget.onPageTransition,
             child: child,
           );
