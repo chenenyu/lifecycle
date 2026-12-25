@@ -53,17 +53,80 @@ void main() {
     await tester.pump(const Duration(milliseconds: 80));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('status-Page 1')), findsOneWidget);
+    _expectActive('Page 1');
     await _openLog(tester);
-    await tester.tap(find.textContaining('page 1').first);
-    await tester.pump();
-    expect(find.textContaining('activated'), findsWidgets);
-    expect(find.textContaining(RegExp(r'· page$')), findsWidgets);
+    // 同一页有多条比例变化日志，只展开目标页进入 active 的那条记录。
+    final activation = find.byWidgetPredicate(
+      (widget) =>
+          widget is ExpansionTile &&
+          widget.title is Text &&
+          (widget.title as Text).data!.endsWith(' page 1') &&
+          widget.subtitle is Text &&
+          (widget.subtitle as Text).data!.endsWith('→ active · page'),
+    ).first;
+    await tester.ensureVisible(activation);
+    await tester.pumpAndSettle();
+    await tester.tap(activation);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: activation,
+        matching: find.textContaining(RegExp(r'events: [^\n]*\bactivated\b')),
+      ),
+      findsOneWidget,
+    );
 
     await _closeLog(tester);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('home-scroll')), findsOneWidget);
+  });
+
+  // 真实点击、取消拖动及跨页滑动后，检查最终激活的 Tab。
+  testWidgets('settles tab taps, cancelled drags and swipes', (tester) async {
+    await _pumpExample(tester);
+    final entry = find.byKey(const ValueKey('open-tab-demo'));
+    await _scrollHomeTo(tester, entry);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SECOND'));
+    await tester.pumpAndSettle();
+    _expectActive('Tab 1');
+    final view = find.byType(TabBarView);
+    final width = tester.getSize(view).width;
+    final gesture = await tester.startGesture(tester.getCenter(view));
+    await gesture.moveBy(const Offset(-24, 0));
+    await gesture.moveBy(Offset(-width * 0.15, 0));
+    await tester.pump();
+    expect(
+      find.descendant(of: view, matching: find.text('active')),
+      findsNothing,
+    );
+    await gesture.cancel();
+    await tester.pumpAndSettle();
+    _expectActive('Tab 1');
+    await tester.fling(view, Offset(-width * 0.65, 0), 1000);
+    await tester.pumpAndSettle();
+    _expectActive('Tab 2');
+  });
+
+  // 外层 Cupertino Tab 切走再返回，内层 Stack 的选中页保持且重新激活。
+  testWidgets('restores stack selection across Cupertino tabs', (tester) async {
+    await _pumpExample(tester);
+    final entry = find.byKey(const ValueKey('open-indexed-selection-demo'));
+    await _scrollHomeTo(tester, entry);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    _expectActive('Page A');
+    await tester.tap(find.text('Switch page'));
+    await tester.pumpAndSettle();
+    _expectActive('Page B');
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    _expectActive('Profile');
+    await tester.tap(find.text('Stack'));
+    await tester.pumpAndSettle();
+    _expectActive('Page B');
   });
 
   // 验证真实 GridView fling 能滚动到新位置，并且 demo 的默认 settled 和 immediate 开关可用。
@@ -141,6 +204,16 @@ void main() {
     expect(find.textContaining('Declarative details'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+}
+
+void _expectActive(String label) {
+  expect(
+    find.descendant(
+      of: find.byKey(ValueKey('status-$label')),
+      matching: find.text('active'),
+    ),
+    findsOneWidget,
+  );
 }
 
 Future<void> _pumpExample(WidgetTester tester) async {
