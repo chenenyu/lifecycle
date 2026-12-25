@@ -50,6 +50,9 @@ created → appeared → activated → deactivated → disappeared → disposed
 
 ## 安装
 
+最低要求为 Flutter 3.44 和 Dart 3.12。使用 `LifecycleTabBarView` 时，请添加
+`material_ui: ^1.0.0`，并从 `package:material_ui/material_ui.dart` 导入 `TabController`。
+
 ```yaml
 dependencies:
   lifecycle: ^1.0.0

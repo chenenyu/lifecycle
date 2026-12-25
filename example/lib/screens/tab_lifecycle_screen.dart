@@ -4,7 +4,7 @@
  * TabController 动画驱动可见比例，只有动画稳定后的选中 Tab 才 active；页面记录每个
  * index 的 Transition，用于对照快速点击、滑动与初始索引行为。
  */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lifecycle/lifecycle.dart';
 
 import '../logging/demo_log.dart';

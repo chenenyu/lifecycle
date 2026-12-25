@@ -5,7 +5,7 @@
  * 单元测试；每个 case 同时防止示例 Key、日志文案和页面导航在重构中失效。
  */
 import 'package:example/main.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

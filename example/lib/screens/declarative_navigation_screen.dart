@@ -4,7 +4,7 @@
  * 页面列表作为唯一导航状态，NavigatorLifecycleController 的 observer 接收增删差异；
  * onDidRemovePage 回写 pages，避免声明式状态与 Navigator 内部历史分叉。
  */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lifecycle/lifecycle.dart';
 
 import '../logging/demo_log.dart';

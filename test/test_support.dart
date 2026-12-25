@@ -4,7 +4,7 @@
  * lifecycleTestApp 统一安装 App/Navigator Scope；LifecycleProbe 将 Event 收集为可断言
  * 序列；公共 matcher 描述常见 created/active/hidden 轨迹，减少测试间样板和顺序误写。
  */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lifecycle/lifecycle.dart';
 
 /// 按探针名称保存有序 Event，便于断言跨节点传播顺序。

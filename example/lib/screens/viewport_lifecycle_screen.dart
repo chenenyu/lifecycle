@@ -4,7 +4,7 @@
  * Grid 同时展示可见阈值、活跃阈值、滚动激活策略和批量日志；默认 settle 后激活，可用
  * 开关恢复 immediate 行为。只记录少量 item 可避免日志本身干扰快速滚动性能观察。
  */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lifecycle/lifecycle.dart';
 
 import '../logging/demo_log.dart';

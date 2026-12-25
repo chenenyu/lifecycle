@@ -4,7 +4,7 @@
  * 内层 Navigator 使用自己的 Controller、Observer 和 Scope；外层路由变化仍通过父节点
  * 约束内层所有页面，避免把两个 Navigator 的 Route 栈错误合并。
  */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lifecycle/lifecycle.dart';
 
 import '../logging/demo_log.dart';

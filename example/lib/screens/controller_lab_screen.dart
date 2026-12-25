@@ -5,7 +5,7 @@
  * 比例取最小值和事件传播。布尔 UI 会先规范化为 LifecycleConstraint，避免实验页构造
  * 框架本身不允许的矛盾状态。
  */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lifecycle/lifecycle.dart';
 
 import '../logging/demo_log.dart';

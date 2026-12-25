@@ -4,7 +4,7 @@
  * 统一布局确保每个 demo 的操作方式一致；日志面板监听 DemoLog、支持复制和清空，并用
  * 稳定 Key 服务 Widget/integration 测试，避免各页面重复实现调试 UI。
  */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../logging/demo_log.dart';

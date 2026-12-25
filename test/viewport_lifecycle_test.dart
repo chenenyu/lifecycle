@@ -4,7 +4,7 @@
  * 覆盖 List/Grid/Sliver、阈值、Page 继承、非滚动布局、逐帧 fling、两种激活策略、
  * fraction 稳定化与大量 KeepAlive item，重点防止漏测、激活风暴和 parked 节点恢复失败。
  */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifecycle/lifecycle.dart';
 

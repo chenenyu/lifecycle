@@ -6,7 +6,7 @@
  * 稳定 Finder。仓库验证在 macOS 执行，Android 运行按仓库约定跳过。
  */
 import 'package:example/main.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

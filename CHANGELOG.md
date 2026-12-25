@@ -13,7 +13,8 @@ Complete, API-incompatible redesign of the package.
   through the standard `ChangeNotifier` API.
 * Defer viewport activation until scrolling settles by default; use
   `ViewportLifecycleActivationPolicy.immediate` for immediate activation.
-* Require Flutter 3.32 or newer.
+* Require Flutter 3.44 and Dart 3.12 or newer. `LifecycleTabBarView` now
+  accepts a `TabController` from the standalone `material_ui` package.
 
 ### Added
 

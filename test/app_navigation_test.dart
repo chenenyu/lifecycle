@@ -4,7 +4,7 @@
  * 覆盖 opaque/非 opaque 路由、替换移除、Navigator 2.0、嵌套 Navigator、Controller
  * 替换和 Boundary/Mixin 消费方式，验证路由历史、遮挡规则及 App 状态能组合成一致事件。
  */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifecycle/lifecycle.dart';
 

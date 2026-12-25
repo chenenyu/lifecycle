@@ -5,7 +5,7 @@
  * 展示生产应用所需的完整接线方式；dispose 负责释放导航 Controller，避免示例掩盖资源
  * 所有权问题。
  */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lifecycle/lifecycle.dart';
 
 import 'demo_routes.dart';

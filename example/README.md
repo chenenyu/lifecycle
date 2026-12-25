@@ -68,11 +68,10 @@ flutter test
 The Android example uses AGP 9.0.1, Gradle 9.1.0, and Java 17 bytecode. It
 requires Flutter 3.44 or newer and JDK 17 or newer.
 
-Flutter 3.44 still configures AGP 9 through its temporary compatibility mode,
-so `android.newDsl=false` and `android.builtInKotlin=false` remain in
-`android/gradle.properties`. Remove those flags and the external Kotlin plugin
-when the project's Flutter baseline supports the completed built-in Kotlin and
-new Android DSL migration.
+The example keeps `android.newDsl=false` and `android.builtInKotlin=false` for
+Flutter's AGP 9 compatibility mode. Remove those flags and the external Kotlin
+plugin when the project's Flutter baseline supports the completed built-in
+Kotlin and new Android DSL migration.
 
 ## Source layout
 

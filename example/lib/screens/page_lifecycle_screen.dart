@@ -4,7 +4,7 @@
  * 页面滚动期间相邻页仅 visible，settle 后选中页 active；子页面内再放置
  * ViewportLifecycleItem，用于观察 App→Route→Page→Viewport 的逐层约束传播。
  */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lifecycle/lifecycle.dart';
 
 import '../logging/demo_log.dart';

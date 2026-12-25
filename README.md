@@ -48,6 +48,9 @@ custom boundary.
 
 ## Installation
 
+Requires Flutter 3.44 and Dart 3.12 or newer. For `LifecycleTabBarView`, add
+`material_ui: ^1.0.0` and import `TabController` from `package:material_ui/material_ui.dart`.
+
 ```yaml
 dependencies:
   lifecycle: ^1.0.0

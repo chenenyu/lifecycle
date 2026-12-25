@@ -4,7 +4,7 @@
  * 覆盖初始索引、拖动 settle、Controller 迁移、稳定 ID 重排、itemCount 收缩和嵌套页面，
  * 防止可见比例、选中状态与懒构建页面身份在动画或数据变化时错位。
  */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifecycle/lifecycle.dart';
 

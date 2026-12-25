@@ -4,7 +4,7 @@
  * 页面集中展示当前根生命周期、跳转各专项 demo，并提供 Boundary 与 Dialog 的就地实验。
  * 所有交互都写入共享 DemoLog，方便对照操作前后的 Transition 顺序。
  */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lifecycle/lifecycle.dart';
 
 import '../demo_routes.dart';

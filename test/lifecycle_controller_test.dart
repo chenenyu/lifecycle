@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lifecycle/lifecycle.dart';
 
 void main() {
+  // 初始化 Flutter 对 ChangeNotifier 异常的转发，与实际应用的错误处理一致。
+  TestWidgetsFlutterBinding.ensureInitialized();
   group('LifecycleController', () {
     // 验证节点从创建、显示、激活到隐藏和销毁时，会按确定顺序派发语义事件。
     test('derives a deterministic event sequence', () {
@@ -238,14 +240,13 @@ void main() {
       var transitionCount = 0;
       listenToTransitions(controller, (_) => transitionCount++);
 
-      expect(
-        identical(controller.value, const LifecycleSnapshot.active()),
-        isTrue,
-      );
+      final initial = controller.value;
+      expect(initial, const LifecycleSnapshot.active());
       controller.updateLocal(constraint: const LifecycleConstraint.active());
       controller.updateLocal(appState: null);
       controller.reparent(null);
 
+      expect(controller.value, same(initial));
       expect(transitionCount, 0);
       controller.dispose();
     });

@@ -4,7 +4,7 @@
  * 稳定 pageIdBuilder 与 findPageIndex 成对使用，反转数据后 PageView 能把已有 Element
  * 迁移到新索引，避免把旧页面 State、计数器或 Controller 错配给另一条数据。
  */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lifecycle/lifecycle.dart';
 
 import '../logging/demo_log.dart';
