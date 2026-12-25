@@ -290,6 +290,9 @@ Route 从历史中移除后，其 Widget 子树可能因退出动画继续挂载
 短暂恢复活跃。Navigator Controller 销毁后 resolver 返回 `null`，允许 Widget 树按正常
 Scope 规则完成 teardown。
 
+销毁后到达的 Observer 通知会被忽略。主动调用 `removeRoute` 则在接触真实路由栈之前
+抛出 StateError，以免调用失败时路由已经被删除。
+
 ## 9. PageView 与 TabBarView
 
 ### 9.1 PageView 可见比例

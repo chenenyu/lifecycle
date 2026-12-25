@@ -446,6 +446,9 @@ build 会注入 `LifecycleRouteResolverScope(resolver: _controllerFor)`，Route 
 
 ### 8.4 Observer 回调表
 
+下表仅适用于存活的 Controller。销毁后，七种被动通知全部忽略，不会重新创建路由记录。
+主动执行 `_attach` 或 `removeRoute` 仍会抛出 StateError，后者在修改真实路由栈前检查。
+
 | NavigatorObserver 回调 | Controller 行为 |
 | --- | --- |
 | `didPush` | 如未跟踪则追加 entry，然后重算全栈 |

@@ -34,6 +34,7 @@ class NavigatorLifecycleController {
   final LifecycleController _root;
 
   /// Observer that must be installed on the associated Navigator.
+  /// Late notifications after disposal are ignored.
   late final NavigatorObserver observer;
   late final LifecycleController _unknownRouteController;
   final List<_RouteLifecycleEntry> _history = [];
@@ -105,7 +106,7 @@ class NavigatorLifecycleController {
   }
 
   void _handlePush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    _ensureUsable();
+    if (_disposed) return;
     if (_entryFor(route) == null) {
       _history.add(_RouteLifecycleEntry(route: route, parent: _root));
     }
@@ -121,7 +122,7 @@ class NavigatorLifecycleController {
   }
 
   void _handleReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
-    _ensureUsable();
+    if (_disposed) return;
     if (newRoute == null || oldRoute == null) return;
     // Navigator callbacks can be repeated during route reconciliation. Never create
     // a second lifecycle entry for a Route that is already tracked in the history.
@@ -141,7 +142,7 @@ class NavigatorLifecycleController {
     Route<dynamic> topRoute,
     Route<dynamic>? previousTopRoute,
   ) {
-    _ensureUsable();
+    if (_disposed) return;
     final index = _history.indexWhere(
       (entry) => identical(entry.route, topRoute),
     );
@@ -156,19 +157,19 @@ class NavigatorLifecycleController {
     Route<dynamic> route,
     Route<dynamic>? previousRoute,
   ) {
-    _ensureUsable();
+    if (_disposed) return;
     _gesturePreviousRoute = previousRoute;
     _recomputeRoutes(LifecycleCause.routeGesture);
   }
 
   void _handleGestureStopped() {
-    _ensureUsable();
+    if (_disposed) return;
     _gesturePreviousRoute = null;
     _recomputeRoutes(LifecycleCause.routeGesture);
   }
 
   void _removeRouteEntry(Route<dynamic> route, LifecycleCause cause) {
-    _ensureUsable();
+    if (_disposed) return;
     final index = _history.indexWhere((entry) => identical(entry.route, route));
     if (index < 0) return;
     final entry = _history.removeAt(index);
@@ -196,6 +197,8 @@ class NavigatorLifecycleController {
                 : const LifecycleConstraint.visible(),
         cause: cause,
       );
+      // 路由监听器可能在通知期间销毁整个 Controller，历史已被清空。
+      if (_disposed) return;
       if (_isOpaque(entry.route)) {
         coveredByOpaqueRoute = true;
       }
@@ -209,6 +212,7 @@ class NavigatorLifecycleController {
 
   /// Removes [route] through the mounted Navigator and completes its result.
   void removeRoute<T extends Object?>(Route<T> route, [T? result]) {
+    _ensureUsable();
     final state = navigator;
     if (state == null) {
       throw StateError('NavigatorLifecycleController is not attached.');
@@ -225,6 +229,7 @@ class NavigatorLifecycleController {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _gesturePreviousRoute = null;
     for (final entry in _history.reversed) {
       entry.dispose();
     }

@@ -713,7 +713,18 @@ void main() {
     expect(navigation.lifecycleFor(second), isNull);
 
     navigation.dispose();
-    expect(() => navigation.observer.didPush(first, null), throwsStateError);
+    // 被动通知可晚到，但不得重建历史或重新激活已销毁的节点。
+    navigation.observer
+      ..didPush(first, null)
+      ..didPop(first, null)
+      ..didRemove(first, null)
+      ..didReplace(newRoute: second, oldRoute: first)
+      ..didChangeTop(first, second)
+      ..didStartUserGesture(first, second)
+      ..didStopUserGesture();
+    expect(navigation.routes, isEmpty);
+    expect(navigation.lifecycle.phase, LifecyclePhase.disposed);
+    expect(() => navigation.removeRoute(first), throwsStateError);
     navigation.dispose();
   });
 }

@@ -551,6 +551,21 @@ void main() {
   });
 
   group('Navigator lifecycle', () {
+    // Observer 仍绑定到真实 Navigator 时也不能通过已销毁的控制器删除路由。
+    testWidgets('disposed controller cannot remove a live route', (
+      tester,
+    ) async {
+      final navigation = _testNavigation();
+      await tester.pumpWidget(
+        lifecycleTestApp(navigation: navigation, home: const Text('root')),
+      );
+      final route = navigation.routes.single;
+      navigation.dispose();
+      expect(navigation.navigator, isNotNull);
+      expect(() => navigation.removeRoute(route), throwsStateError);
+      expect(route.isCurrent, isTrue);
+    });
+
     // 验证压入不透明页面会隐藏旧页面，弹出后旧页面按 appeared、activated 顺序恢复。
     testWidgets('dispatches opaque page push and pop', (tester) async {
       final navigation = _testNavigation();
