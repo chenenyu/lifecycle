@@ -273,27 +273,27 @@ class LifecycleController extends ChangeNotifier
     }
   }
 
-  @override
-  void dispose() {
-    if (_disposed) return;
-    try {
-      _beginDispose(LifecycleCause.widgetTree);
-    } finally {
-      if (!_emitting && !_changeNotifierDisposed) {
-        _changeNotifierDisposed = true;
-        super.dispose();
-      }
-    }
-  }
+  LifecycleCause _disposeCause = LifecycleCause.widgetTree;
 
   /// Disposes this controller using an explicit transition [cause].
   void disposeWithCause(LifecycleCause cause) {
     if (_disposed) return;
+    _disposeCause = cause;
+    // 统一走虚方法，确保子类在两种销毁路径上都能释放外部资源。
+    dispose();
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
     try {
-      _beginDispose(cause);
+      _beginDispose(_disposeCause);
     } finally {
       if (!_emitting && !_changeNotifierDisposed) {
-        _finalizeDispose();
+        // ChangeNotifier.dispose 标有 @mustCallSuper，普通路径必须显式调用；
+        // 重入销毁则等 notifyListeners 结束后由 _finalizeDispose 完成。
+        _changeNotifierDisposed = true;
+        super.dispose();
       }
     }
   }

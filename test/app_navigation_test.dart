@@ -12,6 +12,40 @@ import 'test_support.dart';
 
 void main() {
   group('widget lifecycle APIs', () {
+    // 在应用已经 inactive 时创建根节点，首次快照就应与后续状态映射一致。
+    testWidgets('app initializes from the current binding state', (
+      tester,
+    ) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      addTearDown(
+        () => tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        ),
+      );
+      final app = AppLifecycleController();
+      addTearDown(app.dispose);
+      expect(app.appState, AppLifecycleState.inactive);
+      expect(app.value.phase, LifecyclePhase.visible);
+      expect(app.lastTransition!.cause, LifecycleCause.app);
+    });
+
+    // 在通知中显式销毁也必须注销观察者，并保留唯一的终态和指定原因。
+    testWidgets('explicit app disposal unregisters during notification', (
+      tester,
+    ) async {
+      final app = AppLifecycleController();
+      final causes = <LifecycleCause>[];
+      app.addListener(() {
+        causes.add(app.lastTransition!.cause);
+        app.disposeWithCause(LifecycleCause.custom);
+      });
+      app.didChangeAppLifecycleState(AppLifecycleState.inactive);
+      expect(tester.binding.removeObserver(app), isFalse);
+      expect(causes, [LifecycleCause.app, LifecycleCause.custom]);
+      expect(app.value.phase, LifecyclePhase.disposed);
+      app.dispose();
+    });
+
     // 验证 LifecycleApp 将 resumed、inactive、hidden 等应用状态映射为确定的事件和原因。
     testWidgets('LifecycleApp maps app states into deterministic events', (
       tester,

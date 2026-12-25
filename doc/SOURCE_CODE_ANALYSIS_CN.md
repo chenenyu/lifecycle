@@ -277,6 +277,9 @@ Cause。这样避免递归栈增长，同时保证已交付 Transition 之间连
 
 ### 5.8 dispose
 
+`disposeWithCause` 记录原因后统一调用 `dispose()`，因此 App 根节点无论从哪个入口销毁，
+都会先注销 WidgetsBinding 观察者。若 Binding 仍在派发上一批通知，已销毁的节点会忽略回调。
+
 ```mermaid
 flowchart TD
   CALL["dispose / disposeWithCause"] --> CAPTURE["保存有效 appState"]
@@ -357,15 +360,14 @@ sequenceDiagram
 
   W->>A: create
   A->>B: read lifecycleState
+  A->>A: initialize constraint and appState from same state
   A->>B: addObserver(this)
-  A->>A: _applyAppState(state)
-  Note over A: detached 时只保存本地输入
   A->>A: attach(cause: app)
   A->>A: create first effective snapshot
 ```
 
-`didChangeAppLifecycleState` 只负责调用 `_applyAppState`。每个分支在一次 `updateLocal` 中
-同时提交 Constraint、App 状态和 `LifecycleCause.app`。
+初始化和平台回调共用 `_constraintFor(state)`。构造时只读取一次平台状态，尚无状态时
+回退到 resumed。后续一次 `updateLocal` 同时提交 Constraint、App 状态和 `LifecycleCause.app`。
 
 dispose 时先 `removeObserver`，再终止 Controller，避免销毁后继续收到平台回调。
 

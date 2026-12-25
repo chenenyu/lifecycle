@@ -16,15 +16,18 @@ class AppLifecycleController extends LifecycleController
     with WidgetsBindingObserver {
   /// Creates and registers an application lifecycle observer.
   AppLifecycleController({String? debugLabel})
-      : super(
-          appState: WidgetsBinding.instance.lifecycleState ??
-              AppLifecycleState.resumed,
-          debugLabel: debugLabel ?? 'AppLifecycleController',
-        ) {
+    : this._(
+        WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed,
+        debugLabel,
+      );
+
+  AppLifecycleController._(AppLifecycleState state, String? debugLabel)
+    : super(
+        constraint: _constraintFor(state),
+        appState: state,
+        debugLabel: debugLabel ?? 'AppLifecycleController',
+      ) {
     WidgetsBinding.instance.addObserver(this);
-    final state =
-        WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
-    _applyAppState(state);
     attach(cause: LifecycleCause.app);
   }
 
@@ -33,40 +36,28 @@ class AppLifecycleController extends LifecycleController
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _applyAppState(state);
+    // Binding 可能仍在遍历注销前复制的观察者列表。
+    if (isDisposed) return;
+    updateLocal(
+      constraint: _constraintFor(state),
+      appState: state,
+      cause: LifecycleCause.app,
+    );
   }
 
-  void _applyAppState(AppLifecycleState state) {
-    switch (state) {
-      case AppLifecycleState.resumed:
-        updateLocal(
-          constraint: const LifecycleConstraint.active(),
-          appState: state,
-          cause: LifecycleCause.app,
-        );
-        return;
-      case AppLifecycleState.inactive:
-        updateLocal(
-          constraint: const LifecycleConstraint.visible(),
-          appState: state,
-          cause: LifecycleCause.app,
-        );
-        return;
-      case AppLifecycleState.hidden:
-      case AppLifecycleState.paused:
-      case AppLifecycleState.detached:
-        updateLocal(
-          constraint: const LifecycleConstraint.hidden(),
-          appState: state,
-          cause: LifecycleCause.app,
-        );
-        return;
-    }
+  static LifecycleConstraint _constraintFor(AppLifecycleState state) {
+    return switch (state) {
+      AppLifecycleState.resumed => const LifecycleConstraint.active(),
+      AppLifecycleState.inactive => const LifecycleConstraint.visible(),
+      AppLifecycleState.hidden ||
+      AppLifecycleState.paused ||
+      AppLifecycleState.detached => const LifecycleConstraint.hidden(),
+    };
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
+    if (!isDisposed) WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 }
