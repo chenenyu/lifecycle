@@ -12,6 +12,122 @@ import 'test_support.dart';
 
 void main() {
   group('widget lifecycle APIs', () {
+    // 仅快照变化应走节点监听，不重建读取 Scope 的普通组件或 Mixin。
+    // 更换 Controller 身份时仍要重新解析父级并接收新父级的通知。
+    testWidgets('scope separates identity from snapshot dependencies', (
+      tester,
+    ) async {
+      final first = LifecycleController()..attach();
+      final next = LifecycleController(
+        constraint: const LifecycleConstraint.hidden(),
+      )..attach();
+      addTearDown(first.dispose);
+      addTearDown(next.dispose);
+      final lookups = <LifecycleController>[];
+      final log = LifecycleEventLog();
+      final phases = <LifecyclePhase>[];
+      var mixinBuilds = 0;
+      final child = Column(
+        textDirection: TextDirection.ltr,
+        children: [
+          Builder(
+            builder: (context) {
+              lookups.add(LifecycleScope.of(context));
+              return const SizedBox();
+            },
+          ),
+          _MixinProbe(log: log, onBuild: () => mixinBuilds++),
+          LifecycleListener(
+            onTransition: (t) => phases.add(t.current.phase),
+            child: const SizedBox(),
+          ),
+        ],
+      );
+      Widget tree(LifecycleController parent) =>
+          LifecycleScope(controller: parent, child: child);
+      await tester.pumpWidget(tree(first));
+      first.updateLocal(constraint: const LifecycleConstraint.hidden());
+      await tester.pumpWidget(tree(first));
+      expect(lookups, [first]);
+      expect(mixinBuilds, 1);
+      expect(phases, [LifecyclePhase.active, LifecyclePhase.hidden]);
+      expect(log['mixin'], [...createdAndActive, ...hiddenFromActive]);
+
+      await tester.pumpWidget(tree(next));
+      expect(lookups, [first, next]);
+      expect(mixinBuilds, 2);
+      first.updateLocal(constraint: const LifecycleConstraint.active());
+      expect(phases.last, LifecyclePhase.hidden);
+      next.updateLocal(constraint: const LifecycleConstraint.active());
+      expect(phases.last, LifecyclePhase.active);
+      expect(log['mixin'].last, LifecycleEvent.activated);
+    });
+
+    // 祖先边界更新后复用同一个 child，Builder 仍要在当帧刷新，不补一次冗余刷新。
+    testWidgets('boundary refreshes a retained builder in the same frame', (tester) async {
+      final phases = <LifecyclePhase>[];
+      final child = LifecycleBuilder(builder: (_, value) {
+        phases.add(value.phase);
+        return const SizedBox();
+      });
+      await tester.pumpWidget(LifecycleBoundary(child: child));
+      await tester.pumpWidget(LifecycleBoundary(
+        constraint: const LifecycleConstraint.hidden(),
+        child: child,
+      ));
+      expect(phases, [LifecyclePhase.active, LifecyclePhase.hidden]);
+      await tester.pump();
+      expect(phases, hasLength(2));
+    });
+
+    // 兄弟节点在 finalizeTree 中连续更新共享父级，仍挂载的 Builder 只能合帧刷新一次。
+    testWidgets('builder coalesces updates during sibling disposal', (
+      tester,
+    ) async {
+      final parent = LifecycleController()..attach();
+      addTearDown(parent.dispose);
+      final phases = <LifecyclePhase>[];
+      final builder = LifecycleBuilder(
+        builder: (_, value) {
+          phases.add(value.phase);
+          return const SizedBox();
+        },
+      );
+      Widget tree(bool show) => LifecycleScope(
+        controller: parent,
+        child: Stack(
+          textDirection: TextDirection.ltr,
+          children: [
+            builder,
+            if (show)
+              LifecycleListener(
+                onEvent: (event, _) {
+                  if (event != LifecycleEvent.disposed) return;
+                  parent.updateLocal(
+                    constraint: const LifecycleConstraint.hidden(),
+                  );
+                  parent.updateLocal(
+                    constraint: const LifecycleConstraint.visible(),
+                  );
+                },
+                child: const SizedBox(),
+              ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(tree(true));
+      await tester.pumpWidget(tree(false));
+      expect(tester.takeException(), isNull);
+      await tester.pump();
+      expect(phases, [LifecyclePhase.active, LifecyclePhase.visible]);
+      // 动画阶段的通知应赶上当前帧，不应一律延迟。
+      tester.binding.scheduleFrameCallback((_) {
+        parent.updateLocal(constraint: const LifecycleConstraint.active());
+      });
+      await tester.pump();
+      expect(phases.last, LifecyclePhase.active);
+    });
+
     // 在应用已经 inactive 时创建根节点，首次快照就应与后续状态映射一致。
     testWidgets('app initializes from the current binding state', (
       tester,
@@ -814,9 +930,10 @@ class _DisposedNavigatorResolverFixtureState
 
 /// 收集 LifecycleStateMixin 回调的测试组件。
 class _MixinProbe extends StatefulWidget {
-  const _MixinProbe({required this.log});
+  const _MixinProbe({required this.log, this.onBuild});
 
   final LifecycleEventLog log;
+  final VoidCallback? onBuild;
 
   @override
   State<_MixinProbe> createState() => _MixinProbeState();
@@ -834,7 +951,10 @@ class _MixinProbeState extends State<_MixinProbe> with LifecycleStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
+  Widget build(BuildContext context) {
+    widget.onBuild?.call();
+    return const SizedBox.shrink();
+  }
 }
 
 /// 不覆写任何回调，只读取 Mixin getter，用于覆盖默认实现与安全销毁路径。

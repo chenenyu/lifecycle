@@ -443,7 +443,9 @@ item 都需要完成同一组操作：
 这些操作由内部 `LifecycleNodeBinding` 统一处理，防止不同 Widget 对 attach、reparent、
 监听器和 dispose 顺序作出不一致实现。
 
-`LifecycleBuilder` 是一个特殊消费者：它的监听回调会调用 `setState`，所以 dispose 前先
+`LifecycleBuilder` 同步父节点时沿用框架即将执行的 build。动画 tick 仍可同帧响应；
+锁树风险阶段的通知合并到帧末，若祖先已触发重建则不再补帧。
+它的监听回调会调用 `setState`，所以 dispose 前先
 移除回调，不交付 terminal transition。Listener、Boundary 和 Mixin 的回调不是框架重建
 回调，因此仍可接收最终 `disposed` 事件。
 

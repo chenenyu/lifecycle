@@ -8,6 +8,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'lifecycle_controller.dart';
+import 'lifecycle_snapshot.dart';
 
 /// Exposes a lifecycle controller to descendant lifecycle widgets.
 ///
@@ -28,12 +29,15 @@ class LifecycleScope extends StatelessWidget {
   /// Subtree that inherits [controller].
   final Widget child;
 
-  /// Returns the closest lifecycle controller, or null when none exists.
+  /// Returns the nearest explicit [LifecycleScope] controller, or null.
+  ///
+  /// This lookup does not resolve a Navigator route or listen to snapshots.
+  /// Use LifecycleBuilder or LifecycleListener for route-aware updates.
   static LifecycleController? maybeOf(BuildContext context) {
     return _LifecycleScopeData.maybeOf(context)?.controller;
   }
 
-  /// Returns the closest lifecycle controller and asserts that one exists.
+  /// Like [maybeOf], but requires an explicit ancestor [LifecycleScope].
   static LifecycleController of(BuildContext context) {
     final result = maybeOf(context);
     assert(result != null, 'No LifecycleScope found in context.');
@@ -44,30 +48,54 @@ class LifecycleScope extends StatelessWidget {
   Widget build(BuildContext context) {
     return _LifecycleScopeData(
       controller: controller,
+      snapshot: controller.value,
       route: ModalRoute.of(context),
       child: child,
     );
   }
 }
 
-/// 实际参与依赖追踪的私有 InheritedWidget，避免公开 Scope 暴露继承实现。
-class _LifecycleScopeData extends InheritedWidget {
+enum _ScopeAspect { identity, snapshot }
+
+/// 所有依赖者都关心节点身份，只有 Builder 还需要祖先构建时的快照。
+class _LifecycleScopeData extends InheritedModel<_ScopeAspect> {
   const _LifecycleScopeData({
     required this.controller,
+    required this.snapshot,
     required this.route,
     required super.child,
   });
 
   final LifecycleController controller;
+  // 仅比较祖先本次构建时的快照，不订阅 Controller。Boundary 更新时即便
+  // child 是 const，也能在当前帧刷新依赖它的 Builder，无需等待帧末回调。
+  final LifecycleSnapshot snapshot;
   final ModalRoute<dynamic>? route;
 
-  static _LifecycleScopeData? maybeOf(BuildContext context) {
-    return context.dependOnInheritedWidgetOfExactType<_LifecycleScopeData>();
+  static _LifecycleScopeData? maybeOf(
+    BuildContext context, {
+    bool includeSnapshot = false,
+  }) {
+    return context.dependOnInheritedWidgetOfExactType<_LifecycleScopeData>(
+      aspect: includeSnapshot ? _ScopeAspect.snapshot : _ScopeAspect.identity,
+    );
   }
+
+  bool _identityChanged(_LifecycleScopeData oldWidget) =>
+      controller != oldWidget.controller || route != oldWidget.route;
 
   @override
   bool updateShouldNotify(_LifecycleScopeData oldWidget) {
-    return controller != oldWidget.controller || route != oldWidget.route;
+    return _identityChanged(oldWidget) || snapshot != oldWidget.snapshot;
+  }
+
+  @override
+  bool updateShouldNotifyDependent(
+    _LifecycleScopeData oldWidget,
+    Set<_ScopeAspect> dependencies,
+  ) {
+    return _identityChanged(oldWidget) ||
+        dependencies.contains(_ScopeAspect.snapshot);
   }
 }
 
@@ -94,10 +122,16 @@ class LifecycleRouteResolverScope extends InheritedWidget {
   }
 }
 
-LifecycleController? resolveLifecycleParent(BuildContext context) {
+LifecycleController? resolveLifecycleParent(
+  BuildContext context, {
+  bool includeSnapshot = false,
+}) {
   // Navigator 子树优先按 ModalRoute 解析路由节点；找不到 Route 或 resolver 时才回退到
   // 最近普通 Scope，避免移除动画中的 route 意外继承 App 根节点。
-  final localScope = _LifecycleScopeData.maybeOf(context);
+  final localScope = _LifecycleScopeData.maybeOf(
+    context,
+    includeSnapshot: includeSnapshot,
+  );
   final route = ModalRoute.of(context);
 
   if (localScope != null && localScope.route == route) {

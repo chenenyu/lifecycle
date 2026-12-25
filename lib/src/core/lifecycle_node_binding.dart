@@ -41,8 +41,12 @@ final class LifecycleNodeBinding {
 
   /// Attaches to the nearest effective parent, or reparents after dependencies
   /// change. Widget attachment always uses [LifecycleCause.widgetTree].
-  void syncParent(BuildContext context) {
-    final parent = resolveLifecycleParent(context);
+  /// Only a builder needs same-frame invalidation when its scope rebuilds.
+  void syncParent(BuildContext context, {bool includeSnapshot = false}) {
+    final parent = resolveLifecycleParent(
+      context,
+      includeSnapshot: includeSnapshot,
+    );
     if (controller.isAttached) {
       controller.reparent(parent);
     } else {

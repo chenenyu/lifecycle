@@ -312,6 +312,7 @@ child.updateLocal(
   cause: LifecycleCause.custom,
 );
 
+// LifecycleScope.of / maybeOf look up explicit scopes only. Use LifecycleBuilder or LifecycleListener for route-aware updates.
 final subtree = LifecycleScope(
   controller: child,
   child: const CustomContainerContent(),

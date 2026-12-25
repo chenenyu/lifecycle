@@ -306,15 +306,17 @@ flowchart TD
 ### 6.1 LifecycleScope
 
 [lifecycle_scope.dart](../lib/src/core/lifecycle_scope.dart) 中公开的 `LifecycleScope` 是
-`StatelessWidget`，内部再构建 `_LifecycleScopeData extends InheritedWidget`。
+`StatelessWidget`，内部再构建 `_LifecycleScopeData extends InheritedModel<_ScopeAspect>`。
 
 这样设计有两个效果：
 
 - 公开构造器只接受 `controller` 和 `child`。
 - 内部可以额外记录 `ModalRoute.of(context)`，不向调用方暴露路由识别细节。
 
-`LifecycleScope.maybeOf/of` 通过 `_LifecycleScopeData` 注册依赖，Controller 或 Route 身份
-变化时后代会重新执行依赖解析。
+`LifecycleScope.maybeOf/of` 只查最近的显式 Scope，不执行路由解析。Controller 或 Route
+身份变化时，所有依赖者重新解析。若只有构建时记录的快照变化，仅通知订阅 snapshot 的
+LifecycleBuilder，使常量子树同帧刷新。Listener、Mixin 和视口节点仍通过 Controller
+接收变化，不会仅因快照不同而重新解析父级或触发布局测量。
 
 ### 6.2 resolveLifecycleParent
 
@@ -337,7 +339,7 @@ flowchart TD
 | 方法 | 行为 |
 | --- | --- |
 | 构造器 | 创建 Controller，并可注册一个统一 `onChanged` |
-| `syncParent` | 首次 attach，后续 reparent |
+| `syncParent(context, {includeSnapshot = false})` | 首次 attach，后续 reparent，均使用 `widgetTree`；仅 Builder 传 true |
 | `update` | 提交本地 Constraint |
 | `dispatch` | 先调用 `onTransition`，再按顺序调用每个 `onEvent` |
 | `buildScope` | 将节点 Controller 传播给子树 |
@@ -727,6 +729,10 @@ Binding 的 `_handleChanged` 先交付一次 `onTransition`，再依次交付 Tr
 
 Builder 的监听器调用 `setState`，并将 `_node.value` 传给 builder。它会对任何 Snapshot
 字段变化重建，包括 Phase 不变但 fraction 或 appState 变化。
+
+同步父级后框架本来就会 build，因此跳过该阶段的 setState。动画 tick 正常标脏；
+在 persistentCallbacks 中可能正在构建兄弟节点或锁树销毁，刷新合并到帧末。
+若本帧祖先已带动 Builder 重建，排队的回调直接退出，避免再刷一帧。
 
 dispose 时调用：
 

@@ -306,6 +306,7 @@ child.updateLocal(
   cause: LifecycleCause.custom,
 );
 
+// LifecycleScope.of / maybeOf 只查找最近的显式作用域。监听路由变化请用 LifecycleBuilder 或 LifecycleListener。
 final subtree = LifecycleScope(
   controller: child,
   child: const CustomContainerContent(),
