@@ -243,6 +243,8 @@ class LifecycleController extends ChangeNotifier
     LifecycleSnapshot previous,
     LifecycleSnapshot current,
   ) {
+    // 仅比例或 appState 变化仍派发 Transition，但没有阶段事件。
+    if (previous.phase == current.phase) return const [];
     final events = <LifecycleEvent>[];
     // 顺序固定为“先退出旧状态，再进入新状态”，terminal disposed 始终最后交付。
     if (!previous.attached && current.attached) {

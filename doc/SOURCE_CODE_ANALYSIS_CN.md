@@ -263,7 +263,8 @@ Cause。这样避免递归栈增长，同时保证已交付 Transition 之间连
 
 ### 5.7 _deriveEvents
 
-事件推导严格按以下代码顺序：
+阶段相同时直接复用不可变空事件列表。比例或 appState 改变仍会产生 Transition。
+阶段变化时按以下顺序推导事件：
 
 1. 未 attach -> attach：`created`
 2. active -> 非 active：`deactivated`

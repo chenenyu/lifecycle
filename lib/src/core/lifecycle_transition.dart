@@ -18,7 +18,7 @@ class LifecycleTransition {
     required this.current,
     required this.cause,
     required List<LifecycleEvent> events,
-  }) : events = List.unmodifiable(events);
+  }) : events = events.isEmpty ? const [] : List.unmodifiable(events);
 
   /// State before the transition.
   final LifecycleSnapshot previous;
