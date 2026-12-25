@@ -4,6 +4,7 @@
  * 覆盖 List/Grid/Sliver、阈值、Page 继承、非滚动布局、逐帧 fling、两种激活策略、
  * fraction 稳定化与大量 KeepAlive item，重点防止漏测、激活风暴和 parked 节点恢复失败。
  */
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifecycle/lifecycle.dart';
@@ -12,6 +13,255 @@ import 'test_support.dart';
 
 void main() {
   group('ViewportLifecycleItem', () {
+    // 普通头部改变高度，验证同一列表和跨 Sliver 的局部移出、完全离屏及复用恢复。
+    for (final separate in [false, true]) {
+      testWidgets('plain header moves cached item (separate sliver: $separate)', (
+        tester,
+      ) async {
+        await _setSurface(tester, const Size(400, 200));
+        final height = ValueNotifier(100.0);
+        addTearDown(height.dispose);
+        final changes = <LifecycleTransition>[];
+        final header = ValueListenableBuilder<double>(
+          valueListenable: height,
+          builder: (_, value, _) => SizedBox(height: value),
+        );
+        final item = ViewportLifecycleItem(
+          activeThreshold: 0.75,
+          onTransition: changes.add,
+          child: const SizedBox(height: 100),
+        );
+        await tester.pumpWidget(lifecycleTestApp(
+          home: separate
+              ? CustomScrollView(slivers: [
+                  SliverToBoxAdapter(child: header),
+                  SliverList.list(children: [item]),
+                ])
+              : ListView(children: [header, item]),
+        ));
+        await tester.pumpAndSettle();
+        expect(changes.last.current.active, isTrue);
+        for (final top in [210.0, 150.0, 100.0, 150.0, 210.0, 100.0]) {
+          height.value = top;
+          await tester.pumpAndSettle();
+          final snapshot = changes.last.current;
+          expect(snapshot.visibleFraction, top == 210 ? 0 : (200 - top) / 100,
+              reason: 'header height: $top');
+          expect(snapshot.active, top == 100);
+          expect(snapshot.attached, isTrue);
+        }
+      });
+    }
+
+    // 两个绘制层都被复用时，外层 Padding 仍会改变 B 的位置。
+    // 用尾部空白抵消增量，额外验证 maxScrollExtent 不变的情况。
+    for (final fixedExtent in [false, true]) {
+      testWidgets('retained layers follow padding (fixed extent: $fixedExtent)', (
+        tester,
+      ) async {
+        await _setSurface(tester, const Size(400, 200));
+        final padding = ValueNotifier(0.0);
+        final controller = ScrollController();
+        addTearDown(padding.dispose);
+        addTearDown(controller.dispose);
+        final changes = <LifecycleTransition>[];
+        const target = ValueKey('retained B');
+        await tester.pumpWidget(
+          lifecycleTestApp(
+            home: ListView(
+              controller: controller,
+              children: [
+                ValueListenableBuilder<double>(
+                  valueListenable: padding,
+                  builder: (_, bottom, child) => Padding(
+                    padding: EdgeInsets.only(bottom: bottom),
+                    child: child,
+                  ),
+                  child: const RepaintBoundary(
+                    child: ViewportLifecycleItem(child: SizedBox(height: 100)),
+                  ),
+                ),
+                ViewportLifecycleItem(
+                  key: target,
+                  activeThreshold: 0.75,
+                  onTransition: changes.add,
+                  child: const SizedBox(height: 100),
+                ),
+                if (fixedExtent)
+                  ValueListenableBuilder<double>(
+                    valueListenable: padding,
+                    builder: (_, bottom, _) => SizedBox(height: 100 - bottom),
+                  ),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(changes.last.current.active, isTrue);
+        final extent = controller.position.maxScrollExtent;
+        padding.value = 50;
+        await tester.pumpAndSettle();
+        expect(controller.position.maxScrollExtent, fixedExtent ? extent : 50);
+        expect(tester.getTopLeft(find.byKey(target)).dy, 150);
+        expect(changes.last.current.visibleFraction, 0.5);
+        expect(changes.last.current.active, isFalse);
+        expect(changes.last.events, [LifecycleEvent.deactivated]);
+        padding.value = 0;
+        await tester.pumpAndSettle();
+        expect(changes.last.current.visibleFraction, 1);
+        expect(changes.last.events, [LifecycleEvent.activated]);
+      });
+    }
+
+    // 外层 Padding 移动缓存的兄弟项，即使它不重绘也必须撤销激活并能恢复。
+    testWidgets('outer padding moves a retained sibling across its threshold', (
+      tester,
+    ) async {
+      await _setSurface(tester, const Size(400, 200));
+      final padding = ValueNotifier(EdgeInsets.zero);
+      addTearDown(padding.dispose);
+      final changes = <LifecycleTransition>[];
+      await tester.pumpWidget(
+        lifecycleTestApp(
+          home: ListView(
+            children: [
+              ValueListenableBuilder<EdgeInsets>(
+                valueListenable: padding,
+                builder: (_, insets, child) => Padding(
+                  padding: insets,
+                  child: child,
+                ),
+                child: const ViewportLifecycleItem(child: SizedBox(height: 100)),
+              ),
+              ViewportLifecycleItem(
+                activeThreshold: 0.75,
+                onTransition: changes.add,
+                child: const SizedBox(height: 100),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(changes.last.current.active, isTrue);
+      for (final insets in const [
+        EdgeInsets.only(top: 50),
+        EdgeInsets.only(bottom: 50),
+      ]) {
+        padding.value = insets;
+        await tester.pumpAndSettle();
+        expect(changes.last.current.visibleFraction, 0.5);
+        expect(changes.last.events, [LifecycleEvent.deactivated]);
+        padding.value = EdgeInsets.zero;
+        await tester.pumpAndSettle();
+        expect(changes.last.current.visibleFraction, 1);
+        expect(changes.last.events, [LifecycleEvent.activated]);
+      }
+    });
+
+    // 静止时反复重绘一个边界，统计测量路径，其他可见项不应跟着计算矩阵。
+    testWidgets('isolates repeated item paints from visible siblings', (
+      tester,
+    ) async {
+      final counts = List.filled(3, 0);
+      await tester.pumpWidget(
+        lifecycleTestApp(
+          home: ListView(
+            children: [
+              for (var i = 0; i < counts.length; i++)
+                _TransformProbe(
+                  onTransform: () => counts[i]++,
+                  child: ViewportLifecycleItem(
+                    key: ValueKey(i),
+                    child: const SizedBox(height: 60),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(counts, everyElement(greaterThan(0)));
+      counts.fillRange(0, counts.length, 0);
+      final box = tester.renderObject(find.byKey(const ValueKey(0)));
+      for (var frame = 0; frame < 5; frame++) {
+        box.markNeedsPaint();
+        await tester.pump();
+      }
+      expect(counts, [5, 0, 0]);
+    });
+
+    // scale 改变祖先矩阵而非子节点布局或 paint offset，仍需重算真实比例。
+    testWidgets('measures ancestor transforms without scrolling', (
+      tester,
+    ) async {
+      await _setSurface(tester, const Size(400, 200));
+      final scale = ValueNotifier(1.0);
+      addTearDown(scale.dispose);
+      final changes = <LifecycleTransition>[];
+      await tester.pumpWidget(
+        lifecycleTestApp(
+          home: ListView(
+            children: [
+              ValueListenableBuilder<double>(
+                valueListenable: scale,
+                builder: (_, value, child) => Transform.scale(
+                  scaleY: value,
+                  alignment: Alignment.topLeft,
+                  child: child,
+                ),
+                child: ViewportLifecycleItem(
+                  onTransition: changes.add,
+                  child: const SizedBox(height: 200),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(changes.last.current.visibleFraction, 1);
+      scale.value = 2;
+      await tester.pumpAndSettle();
+      expect(changes.last.current.visibleFraction, 0.5);
+    });
+
+    // 上方 item 变高时，已缓存的兄弟节点即使自身没有重绘也应更新；视口扩展后恢复。
+    testWidgets('remeasures retained siblings after layout and resize', (
+      tester,
+    ) async {
+      await _setSurface(tester, const Size(400, 200));
+      final height = ValueNotifier(100.0);
+      addTearDown(height.dispose);
+      final changes = <LifecycleTransition>[];
+      await tester.pumpWidget(
+        lifecycleTestApp(
+          home: ListView(
+            children: [
+              ViewportLifecycleItem(
+                child: ValueListenableBuilder<double>(
+                  valueListenable: height,
+                  builder: (_, value, _) => SizedBox(height: value),
+                ),
+              ),
+              ViewportLifecycleItem(
+                onTransition: changes.add,
+                child: const SizedBox(height: 100),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(changes.last.current.visibleFraction, 1);
+      height.value = 150;
+      await tester.pumpAndSettle();
+      expect(changes.last.current.visibleFraction, 0.5);
+      await tester.binding.setSurfaceSize(const Size(400, 300));
+      await tester.pumpAndSettle();
+      expect(changes.last.current.visibleFraction, 1);
+    });
+
     // 验证阈值、激活阈值关系和比例粒度只接受规范区间，尽早阻止无意义配置。
     test('rejects invalid threshold and granularity configurations', () {
       expect(
@@ -459,6 +709,29 @@ void main() {
       expect(transitions.single.events, isEmpty);
     });
 
+    // 粒度不能整除 1 时，完全可见仍必须报告 100%。
+    testWidgets('preserves full visibility for uneven steps', (tester) async {
+      for (final step in [0.3, 0.7]) {
+        final changes = <LifecycleTransition>[];
+        await tester.pumpWidget(
+          lifecycleTestApp(
+            home: ListView(
+              children: [
+                ViewportLifecycleItem(
+                  key: ValueKey(step),
+                  visibleFractionGranularity: step,
+                  onTransition: changes.add,
+                  child: const SizedBox(height: 50),
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(changes.last.current.visibleFraction, 1);
+      }
+    });
+
     // 验证粒度设为零时保留真实测量比例，适合需要精确曝光进度的调用方。
     testWidgets('reports exact visible fractions when granularity is zero', (
       tester,
@@ -751,6 +1024,27 @@ class _SwappableScrollFixtureState extends State<_SwappableScrollFixture> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+}
+
+/// 仅在测试树中计数，不给生产代码增加调试钩子。
+class _TransformProbe extends SingleChildRenderObjectWidget {
+  const _TransformProbe({required this.onTransform, required super.child});
+  final VoidCallback onTransform;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _ProbeBox(onTransform);
+}
+
+class _ProbeBox extends RenderProxyBox {
+  _ProbeBox(this.onTransform);
+  final VoidCallback onTransform;
+
+  @override
+  void applyPaintTransform(RenderObject child, Matrix4 transform) {
+    onTransform();
+    super.applyPaintTransform(child, transform);
   }
 }
 

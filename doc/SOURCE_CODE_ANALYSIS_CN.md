@@ -693,13 +693,13 @@ flowchart TD
   SCHEDULE --> EXISTS{"本帧已调度？"}
   EXISTS -->|是| MERGE["仅合并 dirty / flags"]
   EXISTS -->|否| POST["addPostFrameCallback"]
-  POST --> CAND["visibleItems ∪ dirtyItems"]
-  CAND --> MOVE{"发生滚动或仍在滚动？"}
+  POST --> READ["检查 mounted，读取一次 viewport 几何"]
+  READ --> CAND["dirtyItems，滚动状态切换时加入几何可见项"]
+  CAND --> MOVE{"滚动、布局或视口尺寸变化？"}
   MOVE -->|是| ALL["加入全部非 parked item"]
-  MOVE -->|否| READ["保持小候选集"]
+  MOVE -->|否| LOOP["逐个测量候选"]
   ALL --> PROBE["探测 parked item 是否恢复"]
-  PROBE --> READ["读取一次 viewport RenderBox"]
-  READ --> LOOP["逐个测量候选"]
+  PROBE --> LOOP
 ```
 
 相关集合：
@@ -711,8 +711,11 @@ flowchart TD
 | `_dirtyItems` | layout/paint/参数更新后需要测量的 item |
 | `_parkedItems` | 位于 Sliver keep-alive bucket 的 item |
 
-稳定滚动时会测量所有非 parked 挂载 item，以保证快速 fling 不漏测。非滚动布局更新只需
-处理可见与 dirty item。
+纯内容 paint 只标记自身；绘制偏移或 Sliver 直接子项尺寸变化时，外层 Padding 等布局
+可能移动其他缓存项，此时扩大测量范围。偏移未变也要测量自身，因为祖先 Transform 可以独立变化。
+滚动、布局失效、位置迁移或视口尺寸变化时扫描非 parked 挂载项，避免漏测兄弟节点。
+每个协调器监听窗口 metrics，最后一个 item 注销时解除监听；窗口变化时即使所有绘制层
+都被复用，也能安排测量。批次开始时消费滚动标志，保留业务回调新触发的下一次滚动。
 
 ### 10.4 几何测量
 
@@ -750,7 +753,8 @@ active  = rawFraction > 0
 ```
 
 随后 `_stabilizeFraction` 将对外比例按默认 0.01 四舍五入。阈值使用 rawFraction，因此
-量化不会让一个尚未达到阈值的 item 提前 visible/active。
+量化不会让一个尚未达到阈值的 item 提前 visible/active。完全可见时直接返回 1，
+即使粒度为 0.3 等无法整除 1 的数值也不会向下取整。
 
 ### 10.6 KeepAlive 检测
 
@@ -776,7 +780,11 @@ PageView 重新挂接 keep-alive Scrollable 时的瞬时无几何状态。真实
 ### 10.8 RenderObject observer
 
 `_ViewportLayoutObserver` 是 `SingleChildRenderObjectWidget`，创建一个不改变布局和绘制结果
-的 `RenderProxyBox`。它在 `performLayout` 和 `paint` 完成后仅调用调度回调。
+的 `RenderProxyBox`。除布局和绘制信号外，绘制时还为 Sliver 子项注册合成回调，
+重新绘制前解除旧回调，detach 时清理。RepaintBoundary 复用绘制层会跳过 paint，
+但合成时仍可比较所属 Sliver 的绘制偏移、子项布局偏移、网格横轴偏移与尺寸。
+绘制层脱离和重新接入时，单独复查仍挂载的节点，避免把临时脱层直接判为隐藏。即使外层 Padding
+变化被尾部空白抵消、总滚动范围不变，也能发现子项移动。合成回调不计算变换矩阵。
 
 这里不能直接同步测量：布局/绘制过程中读取其他 RenderObject 几何容易遇到尚未稳定的
 树状态。Coordinator 将请求合并到 post-frame 后统一处理。
