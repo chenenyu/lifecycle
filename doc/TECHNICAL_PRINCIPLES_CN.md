@@ -336,6 +336,12 @@ sequenceDiagram
 稳定 page ID 会被包装成内部 Key，并与 `findChildIndexCallback` 配合。数据重排后 Flutter
 可以把旧 State 和生命周期 Controller 移动到新 index，而不是销毁后重建。
 
+首次布局以 PageStorage 恢复的实际页为准。新旧视图短暂共用 PageController 时不能读取
+`page`，此时沿用最近一次有效位置，并从本视图的 PageMetrics 获取后续进度和停止位置。
+布局恢复不一定发生滚动，因此还会从 ScrollMetricsNotification 校准恢复页。
+超宽页面在重叠期间从通知来源对应的实际位置读取页码，以扣除初始居中偏移。
+长期使用时仍应为每个 PageView 配置独立的控制器。
+
 ### 9.2 TabBarView
 
 TabBarView 使用 `TabController.animation.value` 计算同样的线性比例。只有同时满足以下

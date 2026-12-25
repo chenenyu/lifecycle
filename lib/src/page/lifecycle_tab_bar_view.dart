@@ -5,11 +5,8 @@
  * indexIsChanging 为 false 且 offset 归零时选中 Tab 才 active。Controller 替换时成对
  * 移除/添加两类监听，防止旧动画继续驱动新界面。
  */
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
-import '../core/lifecycle_constraint.dart';
 import '../core/lifecycle_event.dart';
 import 'indexed_lifecycle_scope.dart';
 
@@ -46,12 +43,11 @@ class LifecycleTabBarView extends StatefulWidget {
 
 /// 将 TabController 动画值转换为所有已实例化 Tab 的约束。
 class _LifecycleTabBarViewState extends State<LifecycleTabBarView> {
-  final IndexedLifecycleRegistry _registry = IndexedLifecycleRegistry();
+  late final _registry = IndexedLifecycleRegistry(_position);
 
   @override
   void initState() {
     super.initState();
-    _registry.resolveConstraint = _constraintFor;
     _addControllerListener(widget.controller);
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncTabs());
   }
@@ -76,18 +72,14 @@ class _LifecycleTabBarViewState extends State<LifecycleTabBarView> {
     controller.animation?.removeListener(_syncTabs);
   }
 
-  LifecycleConstraint _constraintFor(int index) {
-    final value = widget.controller.animation?.value ??
-        widget.controller.index.toDouble();
-    final fraction = math.max(0.0, 1 - (value - index).abs());
+  IndexedPosition _position() {
+    final controller = widget.controller;
+    final index = controller.index;
+    final page = controller.animation?.value ?? index.toDouble();
     // 点击动画和手势 offset 都必须归零，选中 Tab 才能提升为 active。
-    final settled = !widget.controller.indexIsChanging &&
-        widget.controller.offset.abs() < 0.0001;
-    if (fraction <= 0) return const LifecycleConstraint.hidden();
-    if (settled && index == widget.controller.index) {
-      return LifecycleConstraint.active(visibleFraction: fraction);
-    }
-    return LifecycleConstraint.visible(visibleFraction: fraction);
+    final settled =
+        !controller.indexIsChanging && (page - index).abs() < 0.0001;
+    return (page: page, activeIndex: settled ? index : null);
   }
 
   void _syncTabs() {

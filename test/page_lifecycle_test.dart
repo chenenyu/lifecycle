@@ -12,6 +12,214 @@ import 'test_support.dart';
 
 void main() {
   group('LifecyclePageView', () {
+    // 超宽页的像素起点包含居中偏移；重叠期间往返及恢复单一位置后均应完全激活。
+    testWidgets('centers oversized pages during overlap', (tester) async {
+      final controller = PageController(viewportFraction: 2);
+      addTearDown(controller.dispose);
+      final pages = <int, LifecycleSnapshot>{};
+      final main = LifecyclePageView(
+        controller: controller,
+        onPageTransition: (i, change) => pages[i] = change.current,
+        children: const [Text('A'), Text('B')],
+      );
+      Widget tree(bool overlap) => lifecycleTestApp(
+        home: Stack(
+          children: [
+            main,
+            if (overlap)
+              PageView(
+                controller: controller,
+                children: const [Text('X'), Text('Y')],
+              ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(tree(true));
+      await tester.pumpAndSettle();
+      expect(controller.positions, hasLength(2));
+      expect(pages[0]!.visibleFraction, 1);
+      final position = controller.positions.first;
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(pages[1]!.active, isTrue);
+      position.jumpTo(position.minScrollExtent);
+      await tester.pumpAndSettle();
+      expect(pages[0]!.active, isTrue);
+      expect(pages[0]!.visibleFraction, 1);
+      await tester.pumpWidget(tree(false));
+      await tester.pumpAndSettle();
+      expect(controller.page, 0);
+      expect(pages[0]!.visibleFraction, 1);
+    });
+
+    // PageStorage 恢复不一定发送滚动事件；重叠期间必须使用当前视图自己的 metrics。
+    testWidgets('restores a stored page while positions overlap', (tester) async {
+      final bucket = PageStorageBucket();
+      final controller = PageController();
+      addTearDown(controller.dispose);
+      final active = <int>{};
+      final main = LifecyclePageView(
+        key: const PageStorageKey('pages'),
+        controller: controller,
+        onPageTransition: (i, change) {
+          if (change.current.active) {
+            active.add(i);
+          } else {
+            active.remove(i);
+          }
+        },
+        children: const [Text('A'), Text('B')],
+      );
+      Widget tree(bool overlap) => lifecycleTestApp(
+        home: PageStorage(
+          bucket: bucket,
+          child: Stack(
+            children: [
+              if (overlap)
+                PageView(
+                  key: const PageStorageKey('other'),
+                  controller: controller,
+                  children: const [Text('X'), Text('Y')],
+                ),
+              main,
+            ],
+          ),
+        ),
+      );
+      await tester.pumpWidget(tree(false));
+      controller.jumpToPage(1);
+      await tester.pumpAndSettle();
+      expect(active, {1});
+      await tester.pumpWidget(const SizedBox());
+      expect(active, isEmpty);
+      await tester.pumpWidget(tree(true));
+      await tester.pumpAndSettle();
+      expect(controller.positions, hasLength(2));
+      expect(active, {1});
+      await tester.pumpWidget(tree(false));
+      await tester.pumpAndSettle();
+      expect(controller.page, 1);
+      expect(active, {1});
+    });
+
+    // 多个位置跨帧重叠时，选中页跟随本视图的实际位置，不依赖 detach 通知。
+    testWidgets('reconciles a moved page after transient overlap', (
+      tester,
+    ) async {
+      final controller = PageController();
+      addTearDown(controller.dispose);
+      final active = <int>{};
+      final main = LifecyclePageView(
+        controller: controller,
+        onPageTransition: (i, change) {
+          if (change.current.active) {
+            active.add(i);
+          } else {
+            active.remove(i);
+          }
+        },
+        children: const [Text('A'), Text('B')],
+      );
+      Widget tree(bool overlap) => lifecycleTestApp(
+        home: Stack(
+          children: [
+            main,
+            if (overlap)
+              PageView(
+                controller: controller,
+                children: const [Text('X'), Text('Y')],
+              ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(tree(false));
+      await tester.pumpWidget(tree(true));
+      final position = controller.positions.first;
+      position.jumpTo(position.viewportDimension);
+      await tester.pump();
+      expect(controller.positions, hasLength(2));
+      expect(active, {1});
+      await tester.pumpWidget(tree(false));
+      await tester.pumpAndSettle();
+      expect(controller.page, 1);
+      expect(active, {1});
+    });
+
+    // 同一帧旧视图还没有 detach 时，不能误读另一个 PageView 或回退到初始页。
+    testWidgets('survives overlapping PagePositions', (tester) async {
+      final controller = PageController();
+      addTearDown(controller.dispose);
+      final changes = <LifecycleTransition>[];
+      final main = LifecyclePageView(
+        controller: controller,
+        onPageTransition: (i, change) {
+          if (i == 1) changes.add(change);
+        },
+        children: const [Text('A'), Text('B')],
+      );
+      Widget tree(bool overlap) => lifecycleTestApp(
+        home: Stack(
+          children: [
+            main,
+            if (overlap)
+              PageView(
+                controller: controller,
+                children: const [Text('X'), Text('Y')],
+              ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(tree(false));
+      controller.jumpToPage(1);
+      await tester.pumpAndSettle();
+      expect(changes.last.current.active, isTrue);
+      changes.clear();
+      await tester.pumpWidget(tree(true));
+      expect(controller.positions, hasLength(2));
+      controller.positions.last.jumpTo(100);
+      await tester.pumpWidget(tree(false));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(changes, isEmpty);
+      controller.jumpToPage(0);
+      await tester.pumpAndSettle();
+      expect(changes.first.contains(LifecycleEvent.deactivated), isTrue);
+    });
+
+    // 重新挂载时 PageStorage 恢复的实际页优先于 initialPage，不应停留在 visible。
+    testWidgets('activates the page restored from PageStorage', (tester) async {
+      final bucket = PageStorageBucket();
+      final controller = PageController();
+      addTearDown(controller.dispose);
+      final active = <int>{};
+      Widget view() => lifecycleTestApp(
+        home: PageStorage(
+          bucket: bucket,
+          child: LifecyclePageView(
+            key: const PageStorageKey('pages'),
+            controller: controller,
+            onPageTransition: (index, change) {
+              if (change.current.active) {
+                active.add(index);
+              } else {
+                active.remove(index);
+              }
+            },
+            children: const [Text('First'), Text('Second')],
+          ),
+        ),
+      );
+      await tester.pumpWidget(view());
+      controller.jumpToPage(1);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      expect(active, isEmpty);
+      await tester.pumpWidget(view());
+      await tester.pumpAndSettle();
+      expect(controller.page, 1);
+      expect(active, {1});
+    });
+
     // 验证 PageView 的方向、reverse 和 padEnds 配置完整转发到底层 Flutter PageView。
     testWidgets('forwards layout configuration to PageView', (tester) async {
       final controller = PageController();

@@ -2,16 +2,13 @@
  * 为 Flutter PageView 的每个已实例化页面安装可组合生命周期节点。
  *
  * PageController.page 决定相邻页面的可见比例；拖动中页面保持 visible，滚动结束且命中
- * selectedIndex 后才 active。稳定 page ID 与 findChildIndex 配对，规避列表重排时
+ * 选中页后才 active。稳定 page ID 与 findChildIndex 配对，规避列表重排时
  * State 和生命周期身份错配；Controller 替换时会迁移监听并重新同步初始页。
  */
 // ignore_for_file: prefer_initializing_formals
 
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
 
-import '../core/lifecycle_constraint.dart';
 import '../core/lifecycle_event.dart';
 import 'indexed_lifecycle_scope.dart';
 
@@ -42,9 +39,9 @@ class LifecyclePageView extends StatefulWidget {
     this.pageSnapping = true,
     this.allowImplicitScrolling = false,
     this.padEnds = true,
-  })  : children = children,
-        itemBuilder = null,
-        itemCount = children.length;
+  }) : children = children,
+       itemBuilder = null,
+       itemCount = children.length;
 
   /// Creates a lazy lifecycle PageView.
   const LifecyclePageView.builder({
@@ -62,10 +59,12 @@ class LifecyclePageView extends StatefulWidget {
     this.pageSnapping = true,
     this.allowImplicitScrolling = false,
     this.padEnds = true,
-  })  : assert(itemCount >= 0),
-        children = null;
+  }) : assert(itemCount >= 0),
+       children = null;
 
   /// Page controller used by both scrolling and lifecycle calculation.
+  /// Use a dedicated controller per view. During a transient overlap this
+  /// view follows its own scroll metrics instead of reading controller.page.
   final PageController controller;
 
   /// Fixed child list, or null for the builder constructor.
@@ -112,56 +111,64 @@ class LifecyclePageView extends StatefulWidget {
 }
 
 class _LifecyclePageViewState extends State<LifecyclePageView> {
-  final IndexedLifecycleRegistry _registry = IndexedLifecycleRegistry();
-  late int _selectedIndex;
+  late final _registry = IndexedLifecycleRegistry(_position);
+  int? _selectedIndex;
+  double? _lastPage;
   bool _scrolling = false;
 
   @override
   void initState() {
     super.initState();
-    _selectedIndex = _clampIndex(widget.controller.initialPage);
-    _registry.resolveConstraint = _constraintFor;
     widget.controller.addListener(_syncPages);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncPages());
+    _syncAfterLayout();
   }
 
   @override
   void didUpdateWidget(LifecyclePageView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
+    final changed = oldWidget.controller != widget.controller;
+    if (changed) {
       oldWidget.controller.removeListener(_syncPages);
-      _selectedIndex = _clampIndex(widget.controller.initialPage);
+      _selectedIndex = null;
+      _lastPage = null;
       _scrolling = false;
       widget.controller.addListener(_syncPages);
-      final controller = widget.controller;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !identical(controller, widget.controller)) return;
-        if (controller.hasClients) {
-          _selectedIndex = _clampIndex(
-            (controller.page ?? controller.initialPage.toDouble()).round(),
-          );
-        }
-        _syncPages();
-      });
     }
-    if (oldWidget.itemCount != widget.itemCount) {
-      _selectedIndex = _clampIndex(_selectedIndex);
-      WidgetsBinding.instance.addPostFrameCallback((_) => _syncPages());
-    }
+    if (changed || oldWidget.itemCount != widget.itemCount) _syncAfterLayout();
+  }
+
+  void _syncAfterLayout() {
+    final controller = widget.controller;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(controller, widget.controller)) return;
+      _confirmPage();
+    });
+  }
+
+  void _confirmPage() {
+    if (!_scrolling) _selectedIndex = _page.round();
+    _syncPages();
   }
 
   double get _page {
-    // Controller 尚未 attach 时 page 为 null，回退 initialPage 可让首帧约束保持确定。
     if (widget.itemCount == 0) return 0;
-    final rawPage = !widget.controller.hasClients
-        ? widget.controller.initialPage.toDouble()
-        : widget.controller.page ?? widget.controller.initialPage.toDouble();
-    return rawPage.clamp(0.0, (widget.itemCount - 1).toDouble()).toDouble();
+    // PageStorage 或新布局可能改变实际页而不触发 onPageChanged。
+    final controller = widget.controller;
+    final count = controller.positions.length;
+    if (count == 1) _lastPage = controller.page;
+    final actual = count == 0 ? null : _lastPage;
+    return (actual ?? controller.initialPage.toDouble())
+        .clamp(0.0, (widget.itemCount - 1).toDouble())
+        .toDouble();
   }
 
-  int _clampIndex(int index) {
-    if (widget.itemCount == 0) return 0;
-    return index.clamp(0, widget.itemCount - 1);
+  IndexedPosition _position() {
+    final page = _page;
+    // jumpToPage 先通知位置再发 ScrollStart，不能在位置变化时提前激活目标页。
+    return (
+      page: page,
+      activeIndex: _scrolling ? null : _selectedIndex ?? page.round(),
+    );
   }
 
   Object _pageId(int index, Widget child) {
@@ -185,19 +192,40 @@ class _LifecyclePageViewState extends State<LifecyclePageView> {
     return null;
   }
 
-  LifecycleConstraint _constraintFor(int index) {
-    // 相邻页按到当前浮点 page 的距离线性计算比例；滚动期间所有页面保持 inactive。
-    final fraction = math.max(0.0, 1 - (_page - index).abs());
-    if (fraction <= 0) return const LifecycleConstraint.hidden();
-    if (!_scrolling && index == _selectedIndex) {
-      return LifecycleConstraint.active(visibleFraction: fraction);
-    }
-    return LifecycleConstraint.visible(visibleFraction: fraction);
-  }
-
   void _syncPages() {
     if (!mounted) return;
     _registry.syncAll();
+  }
+
+  // 通知中的 PageMetrics 副本没有扣除超宽页面的居中偏移。重叠时按通知
+  // 来源找到本视图的实际 PagePosition，让 Flutter 自己完成页码换算。
+  void _syncOverlappingPage(BuildContext? source, PageMetrics metrics) {
+    if (metrics.viewportFraction <= 1) {
+      _lastPage = metrics.page ?? _lastPage;
+      return;
+    }
+    for (final position in widget.controller.positions) {
+      if (source == null ||
+          !identical(position.context.notificationContext, source)) {
+        continue;
+      }
+      if (position.hasContentDimensions && position is PageMetrics) {
+        _lastPage = (position as PageMetrics).page ?? _lastPage;
+      }
+      return;
+    }
+  }
+
+  bool _handleMetricsNotification(ScrollMetricsNotification notification) {
+    final metrics = notification.metrics;
+    if (notification.depth != 0 || metrics is! PageMetrics) return false;
+    // PageStorage 恢复只更新布局尺寸时没有 ScrollStart/End。重叠期间仅有
+    // 该视图的 metrics 能确定恢复位置；拖动中仍等到 ScrollEnd 才激活。
+    if (widget.controller.positions.length > 1) {
+      _syncOverlappingPage(notification.context, metrics);
+    }
+    _confirmPage();
+    return false;
   }
 
   bool _handleScrollNotification(ScrollNotification notification) {
@@ -206,51 +234,59 @@ class _LifecyclePageViewState extends State<LifecyclePageView> {
     if (notification.depth != 0 || metrics is! PageMetrics) {
       return false;
     }
+    // 多个位置跨帧共存时 controller.page 不可读，detach 也不一定会通知。
+    // 只采纳当前 PageView 冒泡的进度，避免其他视图的滚动污染选中索引。
+    final overlap = widget.controller.positions.length > 1;
+    if (overlap) _syncOverlappingPage(notification.context, metrics);
     if (notification is ScrollStartNotification) {
       _scrolling = true;
     } else if (notification is ScrollEndNotification) {
       _scrolling = false;
-      _selectedIndex = _clampIndex(metrics.page?.round() ?? _selectedIndex);
+      _selectedIndex = _page.round();
+    } else if (!overlap || notification is! ScrollUpdateNotification) {
+      // 单一位置的连续位移已经由 PageController 监听器处理。
+      return false;
     }
     _syncPages();
     return false;
   }
 
-  void _handlePageChanged(int index) {
-    _selectedIndex = _clampIndex(index);
-    widget.onPageChanged?.call(index);
-    _syncPages();
-  }
-
   @override
   Widget build(BuildContext context) {
-    return NotificationListener<ScrollNotification>(
-      onNotification: _handleScrollNotification,
-      child: PageView.builder(
-        controller: widget.controller,
-        itemCount: widget.itemCount,
-        scrollDirection: widget.scrollDirection,
-        reverse: widget.reverse,
-        physics: widget.physics,
-        pageSnapping: widget.pageSnapping,
-        allowImplicitScrolling: widget.allowImplicitScrolling,
-        padEnds: widget.padEnds,
-        onPageChanged: _handlePageChanged,
-        findChildIndexCallback: _findChildIndex,
-        itemBuilder: (context, index) {
-          final child = widget.children?[index] ??
-              widget.itemBuilder!.call(context, index);
-          final id = _pageId(index, child);
-          return IndexedLifecycleScope(
-            key: _LifecyclePageKey(id),
-            index: index,
-            registry: _registry,
-            cause: LifecycleCause.page,
-            onTransition: widget.onPageTransition,
-            child: child,
-          );
-        },
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: _handleMetricsNotification,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _handleScrollNotification,
+        child: _buildPageView(),
       ),
+    );
+  }
+
+  Widget _buildPageView() {
+    return PageView.builder(
+      controller: widget.controller,
+      itemCount: widget.itemCount,
+      scrollDirection: widget.scrollDirection,
+      reverse: widget.reverse,
+      physics: widget.physics,
+      pageSnapping: widget.pageSnapping,
+      allowImplicitScrolling: widget.allowImplicitScrolling,
+      padEnds: widget.padEnds,
+      onPageChanged: widget.onPageChanged,
+      findChildIndexCallback: _findChildIndex,
+      itemBuilder: (context, index) {
+        final child =
+            widget.children?[index] ?? widget.itemBuilder!.call(context, index);
+        final id = _pageId(index, child);
+        return IndexedLifecycleScope(
+          key: _LifecyclePageKey(id),
+          index: index,
+          registry: _registry,
+          cause: LifecycleCause.page,
+          onTransition: widget.onPageTransition,
+          child: child,
+        );
+      },
     );
   }
 

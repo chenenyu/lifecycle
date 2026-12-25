@@ -506,7 +506,7 @@ Navigator Controller 已 dispose 时，该方法返回 `null`，避免 teardown 
 
 ```mermaid
 flowchart LR
-  CONTAINER["PageView / TabBarView"] -->|resolve constraint| REG["IndexedLifecycleRegistry"]
+  CONTAINER["PageView / TabBarView"] -->|IndexedPosition| REG["IndexedLifecycleRegistry"]
   REG --> H0["mounted host 0"]
   REG --> H1["mounted host 1"]
   REG --> HN["mounted host n"]
@@ -515,8 +515,12 @@ flowchart LR
   HN --> CN["LifecycleNodeBinding"]
 ```
 
-`syncAll` 先复制 `_hosts` 再遍历，避免 host 在通知过程中注册或注销导致并发修改。每个 host
+`syncAll` 每批只读取一次位置和可激活索引，两个值均未变化时跳过遍历。遍历使用缓存的
+host 列表，注册或注销时失效；单个 host 挂载、重排时始终读取当前位置。每个 host
 在 `didChangeDependencies` 中同步父级，在 index 或 registry 变化时迁移注册关系。
+
+同步前先记录位置以阻止相同位置递归进入。新批次通过递增编号接管遍历；如果异常穿过
+通知层并中断同步，只清除出错批次自己的缓存，再向上抛出，允许同位置重试。
 
 ### 9.2 LifecyclePageView
 
@@ -535,18 +539,22 @@ sequenceDiagram
   participant R as Registry
   participant H as Indexed host
 
-  S->>S: selectedIndex = clamp(initialPage)
-  S->>R: set resolveConstraint
+  S->>R: provide position reader
   S->>P: addListener(syncPages)
   S->>S: schedule post-frame sync
   H->>R: register(host)
   R->>H: apply current constraint
-  P->>S: page value changed
+  P->>S: actual page after layout
+  S->>S: confirm selection if idle
   S->>R: syncAll()
 ```
 
-`_constraintFor(index)` 使用 `1 - abs(page - index)` 计算比例。`_scrolling == true` 时可见页
+Registry 使用 `1 - abs(page - index)` 计算比例。`_scrolling == true` 时可见页
 只得到 visible；停止后 `_selectedIndex` 对应页才得到 active。
+首次挂载时优先读取 PageStorage 恢复的实际页，尚未就绪则回退 initialPage。
+恢复可能只触发 ScrollMetricsNotification。仅采纳深度为 0 的 PageMetrics，
+即使多个位置共用控制器也能校准本视图；滚动过程中只同步比例，不提前激活。
+后续 `jumpToPage` 会先通知位置再发滚动开始事件，因此不能在每次位移时直接改选中页。
 
 #### 稳定身份与重排
 
@@ -568,6 +576,13 @@ builder 数据可能重排时，应同时提供 `pageIdBuilder` 和 `findPageInd
 `didUpdateWidget` 会成对移除/添加监听器，重置初始 index 和滚动标记，并在下一帧读取新
 Controller 的真实 page。回调还检查 State 是否 mounted、Controller 是否仍为同一对象，
 避免快速连续替换后旧 post-frame callback 覆盖新状态。
+
+Flutter 要求读取 `PageController.page` 时恰好绑定一个 ScrollPosition。没有绑定时使用
+initialPage；新旧视图跨帧重叠时，先保留最近一次有效位置，再通过本视图深度为 0 的
+`PageMetrics` 更新进度，滚动结束即确认选中页。不依赖 detach 通知或帧轮询。
+当 viewportFraction 大于 1 时，通知副本的 page 没有扣除居中偏移。此时通过通知
+context 匹配所属 ScrollPosition，读取该位置的真实 page，避免把居中留白算成翻页进度。
+每个 PageView 仍应使用独立的 Controller。
 
 ### 9.3 LifecycleTabBarView
 
