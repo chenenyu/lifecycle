@@ -47,14 +47,15 @@ class DemoLogEntry {
 class DemoLog extends ChangeNotifier {
   static const maximumEntries = 200;
 
-  final List<DemoLogEntry> _entries = [];
+  final _entries = ListQueue<DemoLogEntry>(maximumEntries);
+  List<DemoLogEntry>? _snapshot;
   var _nextSequence = 1;
   var _notificationScheduled = false;
   var _paused = false;
   var _disposed = false;
 
-  UnmodifiableListView<DemoLogEntry> get entries =>
-      UnmodifiableListView(_entries);
+  // 写入只移动队首，UI 同一批读取共享一份不可变快照。
+  List<DemoLogEntry> get entries => _snapshot ??= List.unmodifiable(_entries);
 
   bool get paused => _paused;
 
@@ -62,7 +63,9 @@ class DemoLog extends ChangeNotifier {
 
   void record(String source, LifecycleTransition transition) {
     if (_paused || _disposed) return;
-    _entries.add(
+    _snapshot = null;
+    if (_entries.length == maximumEntries) _entries.removeFirst();
+    _entries.addLast(
       DemoLogEntry(
         sequence: _nextSequence++,
         timestamp: DateTime.now(),
@@ -70,9 +73,6 @@ class DemoLog extends ChangeNotifier {
         transition: transition,
       ),
     );
-    if (_entries.length > maximumEntries) {
-      _entries.removeRange(0, _entries.length - maximumEntries);
-    }
     _scheduleNotification();
   }
 
@@ -83,6 +83,7 @@ class DemoLog extends ChangeNotifier {
 
   void clear() {
     _entries.clear();
+    _snapshot = null;
     _scheduleNotification();
   }
 

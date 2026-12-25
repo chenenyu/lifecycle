@@ -12,6 +12,28 @@ import 'package:lifecycle/lifecycle.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  // 超出容量时只淘汰最旧的记录，暂停和清空不能污染已经读出的快照。
+  test('bounds the queue and refreshes snapshots after changes', () {
+    final log = DemoLog();
+    final node = LifecycleController()..attach();
+    addTearDown(log.dispose);
+    addTearDown(node.dispose);
+    for (var i = 0; i <= DemoLog.maximumEntries; i++) {
+      log.record('$i', node.lastTransition!);
+    }
+    final entries = log.entries;
+    expect(entries.length, DemoLog.maximumEntries);
+    expect(entries.first.sequence, 2);
+    expect(entries.last.sequence, DemoLog.maximumEntries + 1);
+    expect(entries.clear, throwsUnsupportedError);
+    log.togglePaused();
+    log.record('ignored', node.lastTransition!);
+    expect(log.entries, same(entries));
+    log.clear();
+    expect(log.entries, isEmpty);
+    expect(entries, isNotEmpty);
+  });
+
   // 验证结构化日志不会丢弃 events 为空、仅 visibleFraction 变化的 transition。
   test('records snapshot-only transitions', () {
     final log = DemoLog();
